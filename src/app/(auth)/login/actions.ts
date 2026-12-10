@@ -11,10 +11,16 @@ const callbackUrl = () => `${getServerEnv().APP_BASE_URL.replace(/\/$/, "")}/aut
 
 /** Identity-only Facebook login. Scopes limited to public_profile + email; provider_token is never used or stored. */
 export async function signInWithFacebook() {
+  const loginConfigId = getServerEnv().META_LOGIN_CONFIG_ID;
   const supabase = await createClient();
   const { data, error } = await supabase.auth.signInWithOAuth({
     provider: "facebook",
-    options: { redirectTo: callbackUrl(), scopes: "public_profile email" },
+    options: {
+      redirectTo: callbackUrl(),
+      scopes: "public_profile email",
+      // Facebook Login for Business apps need a configuration id; Facebook then ignores `scope`.
+      ...(loginConfigId ? { queryParams: { config_id: loginConfigId } } : {}),
+    },
   });
   if (error || !data.url) redirect("/login?error=oauth_start_failed");
   redirect(data.url);

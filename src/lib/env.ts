@@ -41,6 +41,9 @@ export const serverEnvSchema = z.object({
   // Meta / Threads OAuth (Phase 2 / 4)
   META_APP_ID: optionalString,
   META_APP_SECRET: optionalString,
+  // Facebook Login for Business "Configuration ID" for APP LOGIN (identity only: public_profile + email).
+  // Needed when the Meta app is a Business-type app (Page/Instagram use cases) that rejects plain scopes.
+  META_LOGIN_CONFIG_ID: optionalString,
   THREADS_APP_ID: optionalString,
   THREADS_APP_SECRET: optionalString,
   // n8n (Phase 2 / 3)
