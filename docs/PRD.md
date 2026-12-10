@@ -17,7 +17,7 @@ Principles: isolated credentials per customer; post metadata in Supabase; media 
 Next.js + React + TypeScript (frontend + Route Handlers), Vercel hosting, Supabase Postgres/Auth/Storage/RLS, n8n self-hosted on Docker (persistent host, HTTPS, Postgres), Meta Graph API, Threads API, Zod, REST, Sentry.
 
 ## 5. UI requirements
-- 5.1 Auth (Supabase): email register, email/password login, password reset, email verification, logout, protected dashboard routes. Each user isolated workspace.
+- 5.1 Auth (Supabase) [CHANGED 2026-12-10, see PROGRESS.md]: passwordless only. Login page offers "Continue with Facebook" (Supabase `facebook` provider, scopes `public_profile email`, identity only, NOT the publishing connection) and "Email me a sign-in link" (magic link/OTP). Sign-up is implicit on first login; no register/password/reset pages. Logout, protected dashboard routes. Each user isolated workspace. UI built with shadcn/ui.
 - 5.2 Dashboard: total/published/scheduled/failed posts, connected accounts, recent publishing activity, upcoming scheduled posts.
 - 5.3 Social Accounts page: cards with platform icon, account name, account ID, connection status, token status, last successful connection check, Reconnect, Disconnect. Multiple FB Pages allowed; MVP ≥1 IG and ≥1 Threads per user, DB designed for many.
 - 5.4 Post Composer: internal title, caption, hashtags, media upload + preview, platform + account selection, publish now, schedule date/time/timezone. MVP: shared caption with per-platform validation (per-platform caption override later).

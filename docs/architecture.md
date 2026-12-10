@@ -140,6 +140,9 @@ daily cron ─► refresh Threads tokens ─► update n8n credential ─► rec
 7. **Hardening:** Sentry, log redaction of tokens, backups (DB + n8n key), RLS tests.
 
 ## 6. Key files
+- **Auth (decision 2026-12-10):** passwordless. Supabase Auth `facebook` provider (scopes `public_profile email`, identity only, provider_token never stored) plus magic link. Callback: `src/app/auth/callback/route.ts`. This is separate from the Page/Instagram/Threads publishing OAuth (custom flow, Phase 2).
+- **UI (decision 2026-12-10):** shadcn/ui (`src/components/ui/`, `src/lib/utils.ts`), dark/light via `next-themes`.
+- Next.js 16: request interception is `src/proxy.ts` (formerly middleware).
 - `src/services/n8n/n8n-client.ts`: a typed wrapper over the pinned n8n public API
 - `src/services/n8n/template/{base,facebook,instagram,threads}.ts`: workflow fragments
 - `src/services/n8n/reconcile.ts`: `renderWorkflow` + `reconcileWorkflow`

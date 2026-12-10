@@ -1,0 +1,62 @@
+# Social Automation
+
+Multi-tenant app to publish to Facebook Pages, Instagram and Threads (Next.js + Supabase + self-hosted n8n).
+Docs: `docs/PRD.md` (original requirements), `docs/architecture.md` (source of truth, overrides the PRD), `docs/PROGRESS.md` (status, decisions, next steps).
+
+Stack: Next.js 16 (App Router, `proxy.ts` instead of middleware), TypeScript strict, Tailwind 4, shadcn/ui, Supabase (Postgres/Auth/Storage/RLS), Zod, Vitest.
+
+## Prerequisites
+- Node 22 (`.nvmrc`): `source ~/.nvm/nvm.sh && nvm use` (the system default may be older)
+- pnpm 9
+- Docker (running) for the local Supabase stack
+
+## Setup
+```sh
+nvm use
+pnpm install
+
+# 1. local Supabase (Postgres, Auth, Storage, Mailpit). Applies supabase/migrations/* automatically.
+cp supabase/.env.example supabase/.env      # Facebook login client id/secret (dummy values are fine for magic-link-only dev)
+pnpm supabase start -x logflare,vector,edge-runtime,imgproxy,studio,supavisor
+pnpm supabase status -o env                  # API_URL, ANON_KEY, SERVICE_ROLE_KEY
+
+# 2. app env
+cp .env.example .env.local                   # fill NEXT_PUBLIC_SUPABASE_ANON_KEY, SUPABASE_SERVICE_ROLE_KEY
+openssl rand -base64 32                      # -> TOKEN_ENCRYPTION_KEY
+
+# 3. run
+pnpm dev                                     # http://127.0.0.1:3000
+```
+Magic-link emails in local dev land in Mailpit: http://127.0.0.1:54324.
+Reset the DB (re-applies migrations): `pnpm supabase db reset`. Regenerate types: `pnpm db:types`.
+
+## Authentication
+Passwordless only: "Continue with Facebook" (Supabase `facebook` provider, scopes `public_profile email`) or an emailed magic link. Signing in the first time creates the account; a DB trigger creates the profile.
+Facebook login is **identity only**; connecting Pages/Instagram/Threads for publishing is a separate OAuth flow (Phase 2).
+
+Meta app setup for Facebook login:
+1. In the Meta app add the **Facebook Login** product.
+2. Add the Supabase callback as a valid OAuth redirect URI: hosted `https://<project-ref>.supabase.co/auth/v1/callback`, local `http://127.0.0.1:54321/auth/v1/callback`.
+3. Put the app id/secret in the Supabase dashboard (Auth > Providers > Facebook) for hosted, or `supabase/.env` (`SUPABASE_AUTH_FACEBOOK_CLIENT_ID`, `SUPABASE_AUTH_FACEBOOK_SECRET`) for local.
+4. In Development mode only app admins/developers/Testers can log in.
+5. Hosted Supabase: set Site URL / Redirect URLs to your app (`<APP_BASE_URL>/auth/callback`).
+
+## Scripts
+| Command | What |
+|---|---|
+| `pnpm dev` / `pnpm build` / `pnpm start` | Next.js |
+| `pnpm typecheck` | `next typegen` + `tsc --noEmit` |
+| `pnpm lint` | ESLint |
+| `pnpm test` | Unit tests (crypto, env, validation); no services needed |
+| `pnpm test:rls` | RLS integration tests against the local Supabase stack (skips with a message if it is not running) |
+
+## Layout
+- `supabase/migrations/` schema, RLS + grants, storage bucket (architecture.md §3)
+- `src/lib/env.ts` (schemas) / `env.server.ts` (server-only secrets), `src/lib/supabase/{client,server,admin,proxy}.ts`
+- `src/lib/security/` AES-256-GCM secret box (`key_version` embedded)
+- `src/proxy.ts` session refresh + `/dashboard` gate
+- `infra/n8n/` Docker Compose, Caddy and runbook for the n8n VPS (not deployed yet)
+
+## Security notes
+- Never prefix a secret with `NEXT_PUBLIC_`. Server secrets are only read via `getServerEnv()` (imports `server-only`).
+- RLS is enabled on every table; secrets and `n8n_*` tables have no user policies and no grants (service role only).
