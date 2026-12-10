@@ -25,7 +25,7 @@
 ## Pre-Phase-2 setup checklist (user tasks, given 2026-12-10)
 Mark each [x] when the user confirms. Phase 2 starts when all are done.
 - [x] 1. Local run: `pnpm supabase start ...` + `pnpm dev` (port 3001); magic-link login works via Mailpit (http://127.0.0.1:54324)
-- [ ] 2. Hosted Supabase project created; `supabase link` + `db push`; URL config (Site URL + redirect URLs) set; **email templates "Confirm signup" and "Magic Link" pasted from `supabase/templates/confirmation.html` / `magic_link.html`** (Dashboard > Authentication > Emails), otherwise hosted magic links use the PKCE flow and break across browsers
+- [ ] 2. Hosted Supabase project created; `supabase link` + `supabase db push --remote` (CLI v3 targets the local stack unless `--remote` is passed); URL config (Site URL + redirect URLs) set; **email templates "Confirm signup" and "Magic Link" pasted from `supabase/templates/confirmation.html` / `magic_link.html`** (Dashboard > Authentication > Emails), otherwise hosted magic links use the PKCE flow and break across browsers
 - [ ] 3. Meta App A (FB Login + Pages + Instagram w/ FB Login use cases), Development mode, Testers added; Supabase callback URIs registered; Facebook provider enabled in hosted Supabase + local `supabase/.env`
 - [ ] 3b. Threads app (App B, separate if Meta requires) created, Threads testers accepted
 - [ ] 4. Private GitHub repo + Vercel deploy with env vars; Facebook login works on Vercel URL
@@ -104,7 +104,7 @@ Local dev needs (gitignored, already created on this machine): `.env.local`, `su
 Start: `pnpm supabase start -x logflare,vector,edge-runtime,imgproxy,studio,supavisor` (Docker running). Port 3000 was occupied on this machine by something else, so smoke tests used 3917.
 
 ### Next steps (Phase 2: walking skeleton, FB text post)
-1. User: create the hosted Supabase project (`pnpm supabase link`, `db push`), a Meta app (Development mode, Facebook Login for the login redirect URI; Pages permissions per architecture C9), deploy `infra/n8n` per its README, create the n8n API key.
+1. User: create the hosted Supabase project (`pnpm supabase link`, `pnpm supabase db push --remote`), a Meta app (Development mode, Facebook Login for the login redirect URI; Pages permissions per architecture C9), deploy `infra/n8n` per its README, create the n8n API key.
 2. Implement `src/services/n8n/n8n-client.ts` against pinned n8n 1.123.106 (typed, Zod-validated responses; basic auth header + `X-N8N-API-KEY`).
 3. Custom Facebook Page connect OAuth (separate from login): `POST /api/social/facebook/connect`, `GET /api/social/facebook/callback`; list Pages, store page token via `encryptSecret` into `social_account_secrets` using the admin client; upsert `social_accounts`.
 4. Internal routes under `src/app/api/internal/`: `dispatch`, `jobs/[id]` (atomic `queued -> publishing` claim, callback-secret auth via `sha256Hex` lookup in `n8n_workflow_secrets`), `results` (update target, insert `publish_attempts`, call `recompute_post_status`). Add the claim RPC as a new migration (security definer, service role only) and regenerate types (`pnpm db:types`).

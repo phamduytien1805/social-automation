@@ -39,7 +39,7 @@ Meta app setup for Facebook login:
 2. Add the Supabase callback as a valid OAuth redirect URI: hosted `https://<project-ref>.supabase.co/auth/v1/callback`, local `http://127.0.0.1:54321/auth/v1/callback`.
 3. Put the app id/secret in the Supabase dashboard (Auth > Providers > Facebook) for hosted, or `supabase/.env` (`SUPABASE_AUTH_FACEBOOK_CLIENT_ID`, `SUPABASE_AUTH_FACEBOOK_SECRET`) for local.
 4. In Development mode only app admins/developers/Testers can log in.
-5. Hosted Supabase: set Site URL / Redirect URLs to your app (`<APP_BASE_URL>/**`), and paste `supabase/templates/confirmation.html` + `magic_link.html` into Authentication > Emails ("Confirm signup" and "Magic Link").
+5. Hosted Supabase: `pnpm supabase link --project-ref <ref>` then `pnpm supabase db push --remote` (CLI v3 defaults to the local stack without `--remote`). Set Site URL / Redirect URLs to your app (`<APP_BASE_URL>/**`), and paste `supabase/templates/confirmation.html` + `magic_link.html` into Authentication > Emails ("Confirm signup" and "Magic Link").
 
 ## Scripts
 | Command | What |
