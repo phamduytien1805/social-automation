@@ -1,4 +1,5 @@
 import { createServerClient } from "@supabase/ssr";
+import { sameHostRedirect } from "@/lib/http/redirect";
 import { NextResponse, type NextRequest } from "next/server";
 import { getPublicEnv } from "@/lib/env";
 
@@ -25,18 +26,12 @@ export async function updateSession(request: NextRequest) {
 
   const { pathname } = request.nextUrl;
   if (!user && pathname.startsWith("/dashboard")) {
-    const url = request.nextUrl.clone();
-    url.pathname = "/login";
-    url.search = "";
-    const redirect = NextResponse.redirect(url);
+    const redirect = sameHostRedirect(request, "/login");
     response.cookies.getAll().forEach((c) => redirect.cookies.set(c));
     return redirect;
   }
   if (user && pathname === "/login") {
-    const url = request.nextUrl.clone();
-    url.pathname = "/dashboard";
-    url.search = "";
-    return NextResponse.redirect(url);
+    return sameHostRedirect(request, "/dashboard");
   }
   return response;
 }

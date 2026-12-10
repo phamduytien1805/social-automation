@@ -25,7 +25,7 @@
 ## Pre-Phase-2 setup checklist (user tasks, given 2026-12-10)
 Mark each [x] when the user confirms. Phase 2 starts when all are done.
 - [ ] 1. Local run: `pnpm supabase start ...` + `pnpm dev` (port 3001); magic-link login works via Mailpit (http://127.0.0.1:54324)
-- [ ] 2. Hosted Supabase project created; `supabase link` + `db push`; URL config (Site URL + redirect URLs) set
+- [ ] 2. Hosted Supabase project created; `supabase link` + `db push`; URL config (Site URL + redirect URLs) set; **email templates "Confirm signup" and "Magic Link" pasted from `supabase/templates/confirmation.html` / `magic_link.html`** (Dashboard > Authentication > Emails), otherwise hosted magic links use the PKCE flow and break across browsers
 - [ ] 3. Meta App A (FB Login + Pages + Instagram w/ FB Login use cases), Development mode, Testers added; Supabase callback URIs registered; Facebook provider enabled in hosted Supabase + local `supabase/.env`
 - [ ] 3b. Threads app (App B, separate if Meta requires) created, Threads testers accepted
 - [ ] 4. Private GitHub repo + Vercel deploy with env vars; Facebook login works on Vercel URL
@@ -34,6 +34,7 @@ Mark each [x] when the user confirms. Phase 2 starts when all are done.
 - Record here (non-secret): Vercel domain = ?, n8n domain = ?, Threads separate app = ?
 
 ## Log
+- 2026-12-10: **Fixed magic-link login** ("Sign-in failed or the link has expired"). Causes: (1) PKCE `?code=` email links need the code_verifier cookie from the browser that requested the link (fails across localhost/127.0.0.1 or devices); (2) absolute redirects built from `request.nextUrl` switched 127.0.0.1 → localhost, dropping the fresh session cookie. Fix: email links now go to `/auth/confirm?token_hash=&type=email` (server-side `verifyOtp`, no PKCE cookie; templates in `supabase/templates/`, wired in `supabase/config.jsonc`); `/auth/callback` is now Facebook-OAuth only; route handlers use `relativeRedirect`, proxy uses `sameHostRedirect` (`src/lib/http/redirect.ts`). Verified: magic link from a cookie-less client → /dashboard 200; reused link → login error; logout → /login; typecheck/lint/16 unit/19 RLS pass.
 - 2026-12-10: Local dev port standardized to **3001** (3000 is occupied on the user machine): package.json dev/start scripts, APP_BASE_URL, supabase/config.jsonc site_url + redirect URLs. Supabase must be restarted after config changes.
 - 2026-12-10: Architecture review done (docs/architecture.md). Repo initialized. Phase 1 started.
 

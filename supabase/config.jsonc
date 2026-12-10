@@ -282,6 +282,13 @@
       //   "sender_name": "Admin"
       // },
 
+      // Email links point at /auth/confirm?token_hash=... (server-side verifyOtp, no PKCE cookie needed).
+      // Hosted project: paste the same templates in Dashboard > Authentication > Emails.
+      "template": {
+        "confirmation": { "subject": "Confirm your email", "content_path": "./supabase/templates/confirmation.html" },
+        "magic_link": { "subject": "Your sign-in link", "content_path": "./supabase/templates/magic_link.html" }
+      },
+
       // Uncomment to customize email template
       // "template": {
       //   "invite": {
