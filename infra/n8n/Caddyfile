@@ -1,0 +1,29 @@
+{
+	email {$ACME_EMAIL}
+}
+
+{$N8N_HOST} {
+	encode zstd gzip
+
+	# PUBLIC: production webhooks only (each is additionally protected by the per-user
+	# header-auth secret configured on the workflow's Webhook node).
+	@webhook path /webhook/*
+	handle @webhook {
+		reverse_proxy n8n:5678
+	}
+
+	# EVERYTHING ELSE (editor UI, /rest, /api/v1, /webhook-test/*, websockets) is private:
+	# it needs the IP allowlist (ADMIN_ALLOWED_CIDRS, default = any) AND HTTP basic auth.
+	# The Vercel backend sends `Authorization: Basic ...` plus `X-N8N-API-KEY` on /api/v1 calls.
+	# To rely on an IP allowlist only, set ADMIN_ALLOWED_CIDRS to your IPs; keep basic auth on
+	# anyway, Vercel egress IPs are not stable.
+	handle {
+		@denied not remote_ip {$ADMIN_ALLOWED_CIDRS}
+		respond @denied "Forbidden" 403
+
+		basic_auth {
+			{$ADMIN_BASIC_AUTH_USER} {$ADMIN_BASIC_AUTH_HASH}
+		}
+		reverse_proxy n8n:5678
+	}
+}
