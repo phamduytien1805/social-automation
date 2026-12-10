@@ -25,7 +25,7 @@ cp .env.example .env.local                   # fill NEXT_PUBLIC_SUPABASE_ANON_KE
 openssl rand -base64 32                      # -> TOKEN_ENCRYPTION_KEY
 
 # 3. run
-pnpm dev                                     # http://127.0.0.1:3000
+pnpm dev                                     # http://127.0.0.1:3001 (port fixed in package.json)
 ```
 Magic-link emails in local dev land in Mailpit: http://127.0.0.1:54324.
 Reset the DB (re-applies migrations): `pnpm supabase db reset`. Regenerate types: `pnpm db:types`.

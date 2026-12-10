@@ -24,7 +24,7 @@
 
 ## Pre-Phase-2 setup checklist (user tasks, given 2026-12-10)
 Mark each [x] when the user confirms. Phase 2 starts when all are done.
-- [ ] 1. Local run: `pnpm supabase start ...` + `pnpm dev -p 3001`; magic-link login works via Mailpit (http://127.0.0.1:54324)
+- [ ] 1. Local run: `pnpm supabase start ...` + `pnpm dev` (port 3001); magic-link login works via Mailpit (http://127.0.0.1:54324)
 - [ ] 2. Hosted Supabase project created; `supabase link` + `db push`; URL config (Site URL + redirect URLs) set
 - [ ] 3. Meta App A (FB Login + Pages + Instagram w/ FB Login use cases), Development mode, Testers added; Supabase callback URIs registered; Facebook provider enabled in hosted Supabase + local `supabase/.env`
 - [ ] 3b. Threads app (App B, separate if Meta requires) created, Threads testers accepted
@@ -34,6 +34,7 @@ Mark each [x] when the user confirms. Phase 2 starts when all are done.
 - Record here (non-secret): Vercel domain = ?, n8n domain = ?, Threads separate app = ?
 
 ## Log
+- 2026-12-10: Local dev port standardized to **3001** (3000 is occupied on the user machine): package.json dev/start scripts, APP_BASE_URL, supabase/config.jsonc site_url + redirect URLs. Supabase must be restarted after config changes.
 - 2026-12-10: Architecture review done (docs/architecture.md). Repo initialized. Phase 1 started.
 
 ## Next steps
