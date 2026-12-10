@@ -22,6 +22,17 @@
 | 6. Scheduling | not started |
 | 7. Hardening | not started |
 
+## Pre-Phase-2 setup checklist (user tasks, given 2026-12-10)
+Mark each [x] when the user confirms. Phase 2 starts when all are done.
+- [ ] 1. Local run: `pnpm supabase start ...` + `pnpm dev -p 3001`; magic-link login works via Mailpit (http://127.0.0.1:54324)
+- [ ] 2. Hosted Supabase project created; `supabase link` + `db push`; URL config (Site URL + redirect URLs) set
+- [ ] 3. Meta App A (FB Login + Pages + Instagram w/ FB Login use cases), Development mode, Testers added; Supabase callback URIs registered; Facebook provider enabled in hosted Supabase + local `supabase/.env`
+- [ ] 3b. Threads app (App B, separate if Meta requires) created, Threads testers accepted
+- [ ] 4. Private GitHub repo + Vercel deploy with env vars; Facebook login works on Vercel URL
+- [ ] 5. n8n on VPS (infra/n8n/README.md): HTTPS up, owner account created, API key created, smoke curls pass, N8N_ENCRYPTION_KEY backed up
+- [ ] 6. `.env.local` filled (Meta, Threads, n8n)
+- Record here (non-secret): Vercel domain = ?, n8n domain = ?, Threads separate app = ?
+
 ## Log
 - 2026-12-10: Architecture review done (docs/architecture.md). Repo initialized. Phase 1 started.
 
