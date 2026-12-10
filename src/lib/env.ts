@@ -1,0 +1,76 @@
+/**
+ * Environment schemas (Zod). Two halves:
+ *  - public env: NEXT_PUBLIC_* only, safe in client bundles.
+ *  - server env: secrets. Parsed ONLY via `getServerEnv()` in `./env.server.ts`
+ *    (which imports `server-only`, so client components cannot import it).
+ * This file contains schemas/parsers only, no secret values, so it is safe to import anywhere
+ * and easy to unit test.
+ */
+import { z } from "zod";
+
+/** Treat empty strings (e.g. `FOO=` in .env) as unset. */
+const emptyToUndefined = (v: unknown) => (typeof v === "string" && v.trim() === "" ? undefined : v);
+const optionalString = z.preprocess(emptyToUndefined, z.string().min(1).optional());
+const optionalUrl = z.preprocess(emptyToUndefined, z.url().optional());
+
+const base64Key32 = z.string().refine(
+  (v) => {
+    const buf = Buffer.from(v, "base64");
+    return buf.length === 32 && buf.toString("base64") === v;
+  },
+  { message: "must be base64 encoding of exactly 32 bytes (generate: openssl rand -base64 32)" },
+);
+
+export const publicEnvSchema = z.object({
+  NEXT_PUBLIC_SUPABASE_URL: z.url(),
+  NEXT_PUBLIC_SUPABASE_ANON_KEY: z.string().min(1),
+});
+export type PublicEnv = z.infer<typeof publicEnvSchema>;
+
+export const serverEnvSchema = z.object({
+  // --- required from Phase 1 ---
+  SUPABASE_SERVICE_ROLE_KEY: z.string().min(1),
+  TOKEN_ENCRYPTION_KEY: base64Key32,
+  TOKEN_ENCRYPTION_KEY_VERSION: z.preprocess(
+    emptyToUndefined,
+    z.coerce.number().int().positive().default(1),
+  ),
+  APP_BASE_URL: z.url(),
+
+  // --- Phase-1-irrelevant: optional for now, become required in the phase that uses them ---
+  // Meta / Threads OAuth (Phase 2 / 4)
+  META_APP_ID: optionalString,
+  META_APP_SECRET: optionalString,
+  THREADS_APP_ID: optionalString,
+  THREADS_APP_SECRET: optionalString,
+  // n8n (Phase 2 / 3)
+  N8N_BASE_URL: optionalUrl,
+  N8N_API_KEY: optionalString,
+  // Shared secret for pg_cron -> /api/internal/dispatch (Phase 2 / 6)
+  INTERNAL_API_SECRET: optionalString,
+});
+export type ServerEnv = z.infer<typeof serverEnvSchema>;
+
+function format(err: z.ZodError): string {
+  return err.issues.map((i) => `${i.path.join(".") || "(root)"}: ${i.message}`).join("; ");
+}
+
+export function parsePublicEnv(source: Record<string, string | undefined>): PublicEnv {
+  const r = publicEnvSchema.safeParse(source);
+  if (!r.success) throw new Error(`Invalid public environment: ${format(r.error)}`);
+  return r.data;
+}
+
+export function parseServerEnv(source: Record<string, string | undefined>): ServerEnv {
+  const r = serverEnvSchema.safeParse(source);
+  if (!r.success) throw new Error(`Invalid server environment: ${format(r.error)}`);
+  return r.data;
+}
+
+/** NEXT_PUBLIC_* must be referenced literally so Next can inline them into client bundles. */
+export function getPublicEnv(): PublicEnv {
+  return parsePublicEnv({
+    NEXT_PUBLIC_SUPABASE_URL: process.env.NEXT_PUBLIC_SUPABASE_URL,
+    NEXT_PUBLIC_SUPABASE_ANON_KEY: process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY,
+  });
+}

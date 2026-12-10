@@ -1,0 +1,350 @@
+
+export type Json = string | number | boolean | null | { [key: string]: Json | undefined } | Json[]
+
+export type Database = {
+  
+  "graphql_public": {
+          Tables: {
+            [_ in never]: never
+          }
+          Views: {
+            [_ in never]: never
+          }
+          Functions: {
+            "graphql":
+{ Args: { "extensions"?: Json,"operationName"?: string,"query"?: string,"variables"?: Json }; Returns: Json
+                           }
+          }
+          Enums: {
+            [_ in never]: never
+          }
+          CompositeTypes: {
+            [_ in never]: never
+          }
+        },"public": {
+          Tables: {
+            "n8n_credentials": {
+                  Row: {
+                    "created_at": string,"id": string,"kind": string,"n8n_credential_id": string,"social_account_id": string | null,"updated_at": string,"user_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "created_at"?: string,"id"?: string,"kind"?: string,"n8n_credential_id": string,"social_account_id"?: string | null,"updated_at"?: string,"user_id": string
+                  }
+                  Update: {
+                    "created_at"?: string,"id"?: string,"kind"?: string,"n8n_credential_id"?: string,"social_account_id"?: string | null,"updated_at"?: string,"user_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "n8n_credentials_social_account_id_fkey"
+      columns: ["social_account_id"]
+isOneToOne: true
+      referencedRelation: "social_accounts"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"n8n_workflow_secrets": {
+                  Row: {
+                    "callback_secret_enc": string,"callback_secret_hash": string,"created_at": string,"key_version": number,"updated_at": string,"user_id": string,"webhook_secret_enc": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "callback_secret_enc": string,"callback_secret_hash": string,"created_at"?: string,"key_version"?: number,"updated_at"?: string,"user_id": string,"webhook_secret_enc": string
+                  }
+                  Update: {
+                    "callback_secret_enc"?: string,"callback_secret_hash"?: string,"created_at"?: string,"key_version"?: number,"updated_at"?: string,"user_id"?: string,"webhook_secret_enc"?: string
+                  }
+                  Relationships: [
+                    
+                  ]
+                },"n8n_workflows": {
+                  Row: {
+                    "created_at": string,"id": string,"last_reconcile_error": string | null,"last_reconciled_at": string | null,"n8n_workflow_id": string | null,"rendered_hash": string | null,"template_version": number | null,"updated_at": string,"user_id": string,"webhook_path": string | null
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "created_at"?: string,"id"?: string,"last_reconcile_error"?: string | null,"last_reconciled_at"?: string | null,"n8n_workflow_id"?: string | null,"rendered_hash"?: string | null,"template_version"?: number | null,"updated_at"?: string,"user_id": string,"webhook_path"?: string | null
+                  }
+                  Update: {
+                    "created_at"?: string,"id"?: string,"last_reconcile_error"?: string | null,"last_reconciled_at"?: string | null,"n8n_workflow_id"?: string | null,"rendered_hash"?: string | null,"template_version"?: number | null,"updated_at"?: string,"user_id"?: string,"webhook_path"?: string | null
+                  }
+                  Relationships: [
+                    
+                  ]
+                },"post_media": {
+                  Row: {
+                    "created_at": string,"height": number | null,"id": string,"mime_type": string,"position": number,"post_id": string,"size_bytes": number | null,"storage_path": string,"user_id": string,"width": number | null
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "created_at"?: string,"height"?: number | null,"id"?: string,"mime_type": string,"position"?: number,"post_id": string,"size_bytes"?: number | null,"storage_path": string,"user_id": string,"width"?: number | null
+                  }
+                  Update: {
+                    "created_at"?: string,"height"?: number | null,"id"?: string,"mime_type"?: string,"position"?: number,"post_id"?: string,"size_bytes"?: number | null,"storage_path"?: string,"user_id"?: string,"width"?: number | null
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "post_media_post_id_fkey"
+      columns: ["post_id"]
+isOneToOne: false
+      referencedRelation: "posts"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"post_targets": {
+                  Row: {
+                    "attempt_count": number,"caption_override": string | null,"claimed_at": string | null,"created_at": string,"dispatch_id": string | null,"due_at": string | null,"id": string,"last_error": string | null,"platform": string,"platform_container_id": string | null,"platform_post_id": string | null,"platform_post_url": string | null,"post_id": string,"published_at": string | null,"social_account_id": string,"status": string,"updated_at": string,"user_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "attempt_count"?: number,"caption_override"?: string | null,"claimed_at"?: string | null,"created_at"?: string,"dispatch_id"?: string | null,"due_at"?: string | null,"id"?: string,"last_error"?: string | null,"platform": string,"platform_container_id"?: string | null,"platform_post_id"?: string | null,"platform_post_url"?: string | null,"post_id": string,"published_at"?: string | null,"social_account_id": string,"status"?: string,"updated_at"?: string,"user_id": string
+                  }
+                  Update: {
+                    "attempt_count"?: number,"caption_override"?: string | null,"claimed_at"?: string | null,"created_at"?: string,"dispatch_id"?: string | null,"due_at"?: string | null,"id"?: string,"last_error"?: string | null,"platform"?: string,"platform_container_id"?: string | null,"platform_post_id"?: string | null,"platform_post_url"?: string | null,"post_id"?: string,"published_at"?: string | null,"social_account_id"?: string,"status"?: string,"updated_at"?: string,"user_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "post_targets_post_id_fkey"
+      columns: ["post_id"]
+isOneToOne: false
+      referencedRelation: "posts"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "post_targets_social_account_id_fkey"
+      columns: ["social_account_id"]
+isOneToOne: false
+      referencedRelation: "social_accounts"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"posts": {
+                  Row: {
+                    "caption": string,"created_at": string,"hashtags": (string)[],"id": string,"published_at": string | null,"scheduled_at": string | null,"status": string,"timezone": string,"title": string | null,"updated_at": string,"user_id": string,"version": number
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "caption"?: string,"created_at"?: string,"hashtags"?: (string)[],"id"?: string,"published_at"?: string | null,"scheduled_at"?: string | null,"status"?: string,"timezone"?: string,"title"?: string | null,"updated_at"?: string,"user_id": string,"version"?: number
+                  }
+                  Update: {
+                    "caption"?: string,"created_at"?: string,"hashtags"?: (string)[],"id"?: string,"published_at"?: string | null,"scheduled_at"?: string | null,"status"?: string,"timezone"?: string,"title"?: string | null,"updated_at"?: string,"user_id"?: string,"version"?: number
+                  }
+                  Relationships: [
+                    
+                  ]
+                },"profiles": {
+                  Row: {
+                    "created_at": string,"email": string | null,"full_name": string | null,"id": string,"updated_at": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "created_at"?: string,"email"?: string | null,"full_name"?: string | null,"id": string,"updated_at"?: string
+                  }
+                  Update: {
+                    "created_at"?: string,"email"?: string | null,"full_name"?: string | null,"id"?: string,"updated_at"?: string
+                  }
+                  Relationships: [
+                    
+                  ]
+                },"publish_attempts": {
+                  Row: {
+                    "created_at": string,"error": string | null,"finished_at": string | null,"id": string,"n8n_execution_id": string | null,"outcome": string | null,"started_at": string,"target_id": string,"user_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "created_at"?: string,"error"?: string | null,"finished_at"?: string | null,"id"?: string,"n8n_execution_id"?: string | null,"outcome"?: string | null,"started_at"?: string,"target_id": string,"user_id": string
+                  }
+                  Update: {
+                    "created_at"?: string,"error"?: string | null,"finished_at"?: string | null,"id"?: string,"n8n_execution_id"?: string | null,"outcome"?: string | null,"started_at"?: string,"target_id"?: string,"user_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "publish_attempts_target_id_fkey"
+      columns: ["target_id"]
+isOneToOne: false
+      referencedRelation: "post_targets"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"social_account_secrets": {
+                  Row: {
+                    "access_token_enc": string,"created_at": string,"key_version": number,"refresh_token_enc": string | null,"social_account_id": string,"updated_at": string,"user_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "access_token_enc": string,"created_at"?: string,"key_version"?: number,"refresh_token_enc"?: string | null,"social_account_id": string,"updated_at"?: string,"user_id": string
+                  }
+                  Update: {
+                    "access_token_enc"?: string,"created_at"?: string,"key_version"?: number,"refresh_token_enc"?: string | null,"social_account_id"?: string,"updated_at"?: string,"user_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "social_account_secrets_social_account_id_fkey"
+      columns: ["social_account_id"]
+isOneToOne: true
+      referencedRelation: "social_accounts"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"social_accounts": {
+                  Row: {
+                    "created_at": string,"display_name": string | null,"id": string,"last_checked_at": string | null,"metadata": NonNullable<Json>,"platform": string,"platform_account_id": string,"status": string,"token_expires_at": string | null,"updated_at": string,"user_id": string,"username": string | null
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "created_at"?: string,"display_name"?: string | null,"id"?: string,"last_checked_at"?: string | null,"metadata"?: NonNullable<Json>,"platform": string,"platform_account_id": string,"status"?: string,"token_expires_at"?: string | null,"updated_at"?: string,"user_id": string,"username"?: string | null
+                  }
+                  Update: {
+                    "created_at"?: string,"display_name"?: string | null,"id"?: string,"last_checked_at"?: string | null,"metadata"?: NonNullable<Json>,"platform"?: string,"platform_account_id"?: string,"status"?: string,"token_expires_at"?: string | null,"updated_at"?: string,"user_id"?: string,"username"?: string | null
+                  }
+                  Relationships: [
+                    
+                  ]
+                },"user_config": {
+                  Row: {
+                    "config": NonNullable<Json>,"created_at": string,"updated_at": string,"user_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "config"?: NonNullable<Json>,"created_at"?: string,"updated_at"?: string,"user_id": string
+                  }
+                  Update: {
+                    "config"?: NonNullable<Json>,"created_at"?: string,"updated_at"?: string,"user_id"?: string
+                  }
+                  Relationships: [
+                    
+                  ]
+                }
+          }
+          Views: {
+            [_ in never]: never
+          }
+          Functions: {
+            "recompute_post_status":
+{ Args: { "p_post_id": string }; Returns: string
+                           }
+          }
+          Enums: {
+            [_ in never]: never
+          }
+          CompositeTypes: {
+            [_ in never]: never
+          }
+        }
+}
+
+type DatabaseWithoutInternals = Omit<Database, '__InternalSupabase'>
+
+type DefaultSchema = DatabaseWithoutInternals[Extract<keyof Database, "public">]
+
+export type Tables<
+  DefaultSchemaTableNameOrOptions extends
+    | keyof (DefaultSchema["Tables"] & DefaultSchema["Views"])
+    | { schema: keyof DatabaseWithoutInternals },
+  TableName extends DefaultSchemaTableNameOrOptions extends {
+    schema: keyof DatabaseWithoutInternals
+  }
+    ? keyof (DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Tables"] &
+        DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Views"])
+    : never = never
+> = DefaultSchemaTableNameOrOptions extends { schema: keyof DatabaseWithoutInternals }
+  ? (DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Tables"] &
+      DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Views"])[TableName] extends {
+      Row: infer R
+    }
+    ? R
+    : never
+  : DefaultSchemaTableNameOrOptions extends keyof (DefaultSchema["Tables"] & DefaultSchema["Views"])
+  ? (DefaultSchema["Tables"] & DefaultSchema["Views"])[DefaultSchemaTableNameOrOptions] extends {
+      Row: infer R
+    }
+    ? R
+    : never
+  : never
+
+export type TablesInsert<
+  DefaultSchemaTableNameOrOptions extends
+    | keyof DefaultSchema["Tables"]
+    | { schema: keyof DatabaseWithoutInternals },
+  TableName extends DefaultSchemaTableNameOrOptions extends {
+    schema: keyof DatabaseWithoutInternals
+  }
+    ? keyof DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Tables"]
+    : never = never
+> = DefaultSchemaTableNameOrOptions extends { schema: keyof DatabaseWithoutInternals }
+  ? DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Tables"][TableName] extends {
+      Insert: infer I
+    }
+    ? I
+    : never
+  : DefaultSchemaTableNameOrOptions extends keyof DefaultSchema["Tables"]
+  ? DefaultSchema["Tables"][DefaultSchemaTableNameOrOptions] extends {
+      Insert: infer I
+    }
+    ? I
+    : never
+  : never
+
+export type TablesUpdate<
+  DefaultSchemaTableNameOrOptions extends
+    | keyof DefaultSchema["Tables"]
+    | { schema: keyof DatabaseWithoutInternals },
+  TableName extends DefaultSchemaTableNameOrOptions extends {
+    schema: keyof DatabaseWithoutInternals
+  }
+    ? keyof DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Tables"]
+    : never = never
+> = DefaultSchemaTableNameOrOptions extends { schema: keyof DatabaseWithoutInternals }
+  ? DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Tables"][TableName] extends {
+      Update: infer U
+    }
+    ? U
+    : never
+  : DefaultSchemaTableNameOrOptions extends keyof DefaultSchema["Tables"]
+  ? DefaultSchema["Tables"][DefaultSchemaTableNameOrOptions] extends {
+      Update: infer U
+    }
+    ? U
+    : never
+  : never
+
+export type Enums<
+  DefaultSchemaEnumNameOrOptions extends
+    | keyof DefaultSchema["Enums"]
+    | { schema: keyof DatabaseWithoutInternals },
+  EnumName extends DefaultSchemaEnumNameOrOptions extends {
+    schema: keyof DatabaseWithoutInternals
+  }
+    ? keyof DatabaseWithoutInternals[DefaultSchemaEnumNameOrOptions["schema"]]["Enums"]
+    : never = never
+> = DefaultSchemaEnumNameOrOptions extends { schema: keyof DatabaseWithoutInternals }
+  ? DatabaseWithoutInternals[DefaultSchemaEnumNameOrOptions["schema"]]["Enums"][EnumName]
+  : DefaultSchemaEnumNameOrOptions extends keyof DefaultSchema["Enums"]
+  ? DefaultSchema["Enums"][DefaultSchemaEnumNameOrOptions]
+  : never
+
+export type CompositeTypes<
+  PublicCompositeTypeNameOrOptions extends
+    | keyof DefaultSchema["CompositeTypes"]
+    | { schema: keyof DatabaseWithoutInternals },
+  CompositeTypeName extends PublicCompositeTypeNameOrOptions extends {
+    schema: keyof DatabaseWithoutInternals
+  }
+    ? keyof DatabaseWithoutInternals[PublicCompositeTypeNameOrOptions["schema"]]["CompositeTypes"]
+    : never = never
+> = PublicCompositeTypeNameOrOptions extends { schema: keyof DatabaseWithoutInternals }
+  ? DatabaseWithoutInternals[PublicCompositeTypeNameOrOptions["schema"]]["CompositeTypes"][CompositeTypeName]
+  : PublicCompositeTypeNameOrOptions extends keyof DefaultSchema["CompositeTypes"]
+  ? DefaultSchema["CompositeTypes"][PublicCompositeTypeNameOrOptions]
+  : never
+
+export const Constants = {
+  "graphql_public": {
+          Enums: {
+            
+          }
+        },"public": {
+          Enums: {
+            
+          }
+        }
+} as const
