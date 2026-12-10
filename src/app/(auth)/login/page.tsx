@@ -1,3 +1,6 @@
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
+import { Separator } from "@/components/ui/separator";
 import { signInWithFacebook } from "./actions";
 import { MagicLinkForm } from "./magic-link-form";
 
@@ -9,17 +12,30 @@ const ERRORS: Record<string, string> = {
 export default async function LoginPage({ searchParams }: { searchParams: Promise<{ error?: string }> }) {
   const { error } = await searchParams;
   return (
-    <main className="mx-auto flex min-h-screen max-w-sm flex-col justify-center gap-6 p-6">
-      <h1 className="text-2xl font-semibold">Sign in</h1>
-      {error && <p role="alert" className="rounded bg-red-50 p-2 text-sm text-red-700">{ERRORS[error] ?? "Sign-in failed."}</p>}
-      <form action={signInWithFacebook}>
-        <button type="submit" className="w-full rounded bg-[#1877F2] px-3 py-2 text-sm text-white">
-          Continue with Facebook
-        </button>
-      </form>
-      <div className="text-center text-xs text-gray-500">or</div>
-      <MagicLinkForm />
-      <p className="text-xs text-gray-500">New here? Signing in creates your account automatically.</p>
+    <main className="flex min-h-screen items-center justify-center p-6">
+      <Card className="w-full max-w-sm">
+        <CardHeader>
+          <CardTitle>Sign in</CardTitle>
+          <CardDescription>New here? Signing in creates your account automatically.</CardDescription>
+        </CardHeader>
+        <CardContent className="grid gap-4">
+          {error && (
+            <p role="alert" className="rounded-md bg-destructive/10 p-2 text-sm text-destructive">
+              {ERRORS[error] ?? "Sign-in failed."}
+            </p>
+          )}
+          <form action={signInWithFacebook}>
+            <Button type="submit" className="w-full">Continue with Facebook</Button>
+          </form>
+          <div className="flex items-center gap-3 text-xs text-muted-foreground">
+            <Separator className="flex-1" /> or <Separator className="flex-1" />
+          </div>
+          <MagicLinkForm />
+        </CardContent>
+        <CardFooter className="text-xs text-muted-foreground">
+          Facebook login is identity only; it does not connect your Pages.
+        </CardFooter>
+      </Card>
     </main>
   );
 }
