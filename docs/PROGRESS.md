@@ -24,7 +24,7 @@
 
 ## Pre-Phase-2 setup checklist (user tasks, given 2026-12-10)
 Mark each [x] when the user confirms. Phase 2 starts when all are done.
-- [ ] 1. Local run: `pnpm supabase start ...` + `pnpm dev` (port 3001); magic-link login works via Mailpit (http://127.0.0.1:54324)
+- [x] 1. Local run: `pnpm supabase start ...` + `pnpm dev` (port 3001); magic-link login works via Mailpit (http://127.0.0.1:54324)
 - [ ] 2. Hosted Supabase project created; `supabase link` + `db push`; URL config (Site URL + redirect URLs) set; **email templates "Confirm signup" and "Magic Link" pasted from `supabase/templates/confirmation.html` / `magic_link.html`** (Dashboard > Authentication > Emails), otherwise hosted magic links use the PKCE flow and break across browsers
 - [ ] 3. Meta App A (FB Login + Pages + Instagram w/ FB Login use cases), Development mode, Testers added; Supabase callback URIs registered; Facebook provider enabled in hosted Supabase + local `supabase/.env`
 - [ ] 3b. Threads app (App B, separate if Meta requires) created, Threads testers accepted
