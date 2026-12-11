@@ -1,19 +1,17 @@
 import "server-only";
 import { createHash, randomBytes } from "node:crypto";
 import { getServerEnv } from "@/lib/env.server";
+import { keyringFromEnv } from "./keyring";
 import { createSecretBox, type SecretBox } from "./secret-box";
 
 export { createSecretBox, type SecretBox };
 
-/** Secret box keyed from env (current key version only). */
+/** Secret box keyed from env: encrypts with the current key, decrypts with the key matching each payload's version. */
 let box: SecretBox | undefined;
 function defaultBox(): SecretBox {
   if (!box) {
-    const env = getServerEnv();
-    box = createSecretBox({
-      currentVersion: env.TOKEN_ENCRYPTION_KEY_VERSION,
-      keys: { [env.TOKEN_ENCRYPTION_KEY_VERSION]: Buffer.from(env.TOKEN_ENCRYPTION_KEY, "base64") },
-    });
+    getServerEnv(); // validates the current key + version
+    box = createSecretBox(keyringFromEnv(process.env));
   }
   return box;
 }

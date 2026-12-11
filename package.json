@@ -12,6 +12,7 @@
     "test:integration": "vitest run tests/integration",
     "test:rls": "vitest run tests/rls",
     "n8n:reconcile": "tsx scripts/n8n-reconcile.ts",
+    "secrets:reencrypt": "tsx scripts/reencrypt-secrets.ts",
     "db:types": "supabase gen types typescript --local > src/types/database.ts"
   },
   "dependencies": {
