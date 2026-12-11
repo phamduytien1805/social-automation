@@ -100,3 +100,6 @@ Facebook: 1 photo full width; 2-4+ photos in a 2-column gap-0.5 grid (3 = wide f
 
 ## Key-value list
 Activity workflow status uses `<dl>` with `divide-y border-y` rows (200px label column on sm+, stacked on mobile).
+
+## Overview bento grid (Swiss)
+`dashboard/page.tsx` arranges the overview as a bento grid (4 columns from lg, 2 from sm, 1 on mobile; `grid-flow-dense`, `gap-5`) rendered strictly in the Swiss system: every tile is a flat white block with a 1px `border-border`, `rounded-md` (4px), no shadow, no gradient, hover = `surface-2/60`. The first KPI (Total posts) is the featured tile, 2x2 from lg (2 columns from sm), distinguished only by scale and one restrained mark: a 2px red (`brand`) top rule and a very large tabular numeral (`clamp(4rem,9vw,7rem)`, -0.04em); the other four KPIs (Published, Scheduled, Failed, Connected accounts) use the `type-page` numeral under a `type-eyebrow` label. Each KPI tile is a link to its filtered list. Upcoming scheduled (ruled list, links to Calendar and View all) and Recent publishing attempts (`Table` + `StatusBadge`, link to History) are 2-column wide panels with a ruled header. Tiles are local components in the page file, not shared primitives.
