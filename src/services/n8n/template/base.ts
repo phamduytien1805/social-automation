@@ -11,7 +11,17 @@ export interface N8nNode {
   credentials?: Record<string, { id: string; name: string }>;
   webhookId?: string;
   onError?: string;
+  retryOnFail?: boolean;
+  maxTries?: number;
+  waitBetweenTries?: number;
 }
+
+/**
+ * Report nodes POST the outcome to /api/internal/results. A lost delivery leaves a published post "publishing" until the
+ * sweeper marks it unknown, so they retry transient failures (app redeploy, 5xx, network). The endpoint is idempotent for
+ * duplicate deliveries (see applyResults), so retrying is safe. Template v5.
+ */
+export const REPORT_RETRY = { retryOnFail: true, maxTries: 5, waitBetweenTries: 5000 } as const;
 
 export const NODE = {
   webhook: "Webhook",
@@ -86,6 +96,7 @@ export function noCredentialNode(appBaseUrl: string, credId: string, position: [
       ),
     },
     credentials: credRef(credId),
+    ...REPORT_RETRY,
   };
 }
 
@@ -104,5 +115,6 @@ export function reportResultNode(appBaseUrl: string, credId: string, position: [
       ),
     },
     credentials: credRef(credId),
+    ...REPORT_RETRY,
   };
 }

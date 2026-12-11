@@ -13,6 +13,7 @@ export async function authenticateCallback(request: Request): Promise<string | n
     .select("user_id")
     .eq("callback_secret_hash", sha256Hex(token))
     .maybeSingle();
-  if (error) adminError("look up callback secret", error);
+  // A DB outage must surface as 5xx (n8n retries the report node) rather than 401, which would drop the result.
+  if (error) throw adminError("look up callback secret", error);
   return data?.user_id ?? null;
 }

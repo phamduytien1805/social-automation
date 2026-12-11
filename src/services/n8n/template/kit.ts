@@ -1,5 +1,5 @@
 /**
- * Node builders shared by the Facebook / Instagram / Threads branches (template v4).
+ * Node builders shared by the Facebook / Instagram / Threads branches (template v5).
  * Everything is native n8n nodes (IF, HTTP Request, Wait, Split Out, Set, Summarize): no Code nodes.
  *
  * The carousel pattern (verified live on the pinned n8n 1.123.x, see docs/architecture.md):
@@ -7,7 +7,7 @@
  *   caption, child id, type, error) -> Summarize (append, grouped by target_id + caption) = ONE item per target holding
  *   `appended_child_id[]`, in media order. `$('Split targets').item` keeps resolving through these fan-out/fan-in steps.
  */
-import { credRef, postJson, type N8nNode } from "./base";
+import { credRef, postJson, REPORT_RETRY, type N8nNode } from "./base";
 import { stableId } from "./ids";
 
 export type Pos = [number, number];
@@ -110,6 +110,7 @@ export function makeKit(label: "FB" | "IG" | "TH", a: KitAccount, appBaseUrl: st
     position: pos,
     parameters: { url: `${appBaseUrl}/api/internal/results`, ...postJson(body) },
     credentials: credRef(callbackCredId),
+    ...REPORT_RETRY,
   });
 
   const splitOut = (key: string, field: string, pos: Pos): N8nNode => ({

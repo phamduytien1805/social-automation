@@ -6,7 +6,12 @@ import { authenticateCallback } from "@/services/publishing/internal-auth";
 export const dynamic = "force-dynamic";
 
 export async function GET(request: Request, ctx: { params: Promise<{ dispatchId: string }> }) {
-  const userId = await authenticateCallback(request);
+  let userId: string | null;
+  try {
+    userId = await authenticateCallback(request);
+  } catch {
+    return NextResponse.json({ error: "internal error" }, { status: 503 });
+  }
   if (!userId) return NextResponse.json({ error: "unauthorized" }, { status: 401 });
   const parsed = dispatchIdSchema.safeParse((await ctx.params).dispatchId);
   if (!parsed.success) return NextResponse.json({ error: "invalid dispatch id" }, { status: 400 });

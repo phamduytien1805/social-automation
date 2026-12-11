@@ -18,6 +18,14 @@ export async function applyResults(userId: string, body: ResultsBody): Promise<R
   const { data: plats } = await db.from("post_targets").select("id, platform").eq("user_id", userId).in("id", body.results.map((r) => r.target_id));
   const platformOf = new Map((plats ?? []).map((p) => [p.id, p.platform]));
   for (const r of body.results) {
+    // Idempotency: n8n retries the report node (template v5), so the same (target, execution) result can arrive twice.
+    // The status filter below already makes a replay a no-op while the target is terminal; this check also stops a late
+    // duplicate of an OLD execution from clobbering a newer attempt after the target was retried (published -> never
+    // regresses, failed -> retried -> publishing is not failed again by a stale delivery).
+    if (body.execution_id && (await alreadyRecorded(db, userId, r.target_id, body.execution_id))) {
+      outcomes.push({ target_id: r.target_id, applied: false });
+      continue;
+    }
     const err = normalizeError(r.error, platformOf.get(r.target_id));
     const now = new Date().toISOString();
     const ok = r.status === "published";
@@ -63,4 +71,10 @@ export async function applyResults(userId: string, body: ResultsBody): Promise<R
 
   for (const id of postIds) await db.rpc("recompute_post_status", { p_post_id: id });
   return outcomes;
+}
+
+async function alreadyRecorded(db: ReturnType<typeof createAdminClient>, userId: string, targetId: string, executionId: string): Promise<boolean> {
+  const { data, error } = await db.from("publish_attempts").select("id").eq("user_id", userId).eq("target_id", targetId).eq("n8n_execution_id", executionId).limit(1);
+  if (error) throw adminError("check duplicate result", error);
+  return (data?.length ?? 0) > 0;
 }
