@@ -6,11 +6,13 @@ import { PostStatusBadge } from "@/components/post-status-badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
-import { formatTime, PLATFORM_LABEL } from "@/lib/posts/format";
-import { canCancelTarget, canDeletePost, canMarkPublished, canRetry, canRetryAnyway, failedCount, isEditableDraft, UNKNOWN_MESSAGE, type PostStatus, type TargetStatus } from "@/lib/posts/logic";
+import { LocalTime } from "@/components/local-time";
+import { PLATFORM_LABEL } from "@/lib/posts/format";
+import { canCancelTarget, canDeletePost, canMarkPublished, canRetry, canModifyScheduled, canRetryAnyway, failedCount, isEditableDraft, UNKNOWN_MESSAGE, type PostStatus, type TargetStatus } from "@/lib/posts/logic";
 import { createClient } from "@/lib/supabase/server";
 import { sweepStuckTargets } from "@/services/publishing/transitions";
-import { cancelTargetAction, deletePostAction, markPublishedAction, retryAllFailedAction, retryTargetAction, retryUnknownTargetAction } from "../actions";
+import { cancelScheduledAction, cancelTargetAction, deletePostAction, markPublishedAction, publishNowAction, retryAllFailedAction, retryTargetAction, retryUnknownTargetAction, unscheduleAction } from "../actions";
+import { RescheduleForm } from "./reschedule-form";
 
 export const dynamic = "force-dynamic";
 const Icon = ({ p }: { p: string }) => (p === "instagram" ? <Camera className="size-4" /> : p === "threads" ? <AtSign className="size-4" /> : <ThumbsUp className="size-4" />);
@@ -25,7 +27,7 @@ export default async function Page({ params, searchParams }: { params: Promise<{
   const { data: post } = await supabase
     .from("posts")
     .select(
-      "id, caption, status, created_at, published_at, post_media(storage_path, position), post_targets(id, platform, status, caption_override, last_error, platform_post_url, attempt_count, published_at, social_accounts(display_name, username), publish_attempts(id, started_at, finished_at, outcome, error, n8n_execution_id))",
+      "id, caption, status, version, scheduled_at, created_at, published_at, post_media(storage_path, position), post_targets(id, platform, status, caption_override, last_error, platform_post_url, attempt_count, published_at, social_accounts(display_name, username), publish_attempts(id, started_at, finished_at, outcome, error, n8n_execution_id))",
     )
     .eq("id", id)
     .maybeSingle();
@@ -37,6 +39,7 @@ export default async function Page({ params, searchParams }: { params: Promise<{
   const targets = [...post.post_targets].sort((a, b) => a.platform.localeCompare(b.platform));
   const statuses = targets.map((t) => t.status as TargetStatus);
   const nFailed = failedCount(statuses);
+  const scheduledOpen = canModifyScheduled(status, statuses);
 
   return (
     <div className="max-w-3xl space-y-4">
@@ -47,7 +50,7 @@ export default async function Page({ params, searchParams }: { params: Promise<{
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <Button asChild variant="outline" size="sm"><Link href="/dashboard/posts">All posts</Link></Button>
-          {isEditableDraft(status) && <Button asChild size="sm"><Link href={`/dashboard/posts/${post.id}/edit`}><Pencil /> Edit</Link></Button>}
+          {(isEditableDraft(status) || scheduledOpen) && <Button asChild size="sm"><Link href={`/dashboard/posts/${post.id}/edit`}><Pencil /> Edit</Link></Button>}
           {nFailed > 0 && (
             <form action={retryAllFailedAction}>
               <input type="hidden" name="post_id" value={post.id} />
@@ -57,6 +60,41 @@ export default async function Page({ params, searchParams }: { params: Promise<{
         </div>
       </div>
       {sp.error && <p role="alert" className="text-sm text-destructive">{sp.error}</p>}
+      {status === "scheduled" && post.scheduled_at && (
+        <Card>
+          <CardContent className="space-y-3 py-4">
+            <p className="text-sm font-medium">Scheduled for <LocalTime iso={post.scheduled_at} /></p>
+            {scheduledOpen ? (
+              <div className="flex flex-wrap items-start gap-2">
+                <RescheduleForm postId={post.id} version={post.version} />
+                <form action={publishNowAction}>
+                  <input type="hidden" name="post_id" value={post.id} />
+                  <input type="hidden" name="version" value={post.version} />
+                  <Button type="submit" size="sm">Publish now</Button>
+                </form>
+                <form action={unscheduleAction}>
+                  <input type="hidden" name="post_id" value={post.id} />
+                  <input type="hidden" name="version" value={post.version} />
+                  <Button type="submit" size="sm" variant="outline">Unschedule (back to draft)</Button>
+                </form>
+                <ConfirmForm
+                  action={cancelScheduledAction}
+                  title="Cancel this scheduled post?"
+                  description="It will not be published. The post stays in your history as cancelled."
+                  triggerLabel="Cancel scheduled post"
+                  confirmLabel="Cancel post"
+                  variant="destructive"
+                >
+                  <input type="hidden" name="post_id" value={post.id} />
+                  <input type="hidden" name="version" value={post.version} />
+                </ConfirmForm>
+              </div>
+            ) : (
+              <p className="text-sm text-muted-foreground">Publishing has started for part of this post, so it can no longer be edited, rescheduled or cancelled here.</p>
+            )}
+          </CardContent>
+        </Card>
+      )}
       {sp.notice && <p className="text-sm text-muted-foreground">{sp.notice}</p>}
 
       <Card>
@@ -67,7 +105,7 @@ export default async function Page({ params, searchParams }: { params: Promise<{
           )}
           <div className="space-y-1">
             <p className="whitespace-pre-wrap text-sm">{post.caption || "(no caption)"}</p>
-            <p className="text-xs text-muted-foreground">Created {formatTime(post.created_at)}{post.published_at ? ` · Published ${formatTime(post.published_at)}` : ""}</p>
+            <p className="text-xs text-muted-foreground">Created <LocalTime iso={post.created_at} />{post.published_at && <> · Published <LocalTime iso={post.published_at} /></>}</p>
           </div>
         </CardContent>
       </Card>
@@ -97,7 +135,7 @@ export default async function Page({ params, searchParams }: { params: Promise<{
               ) : (
                 t.last_error && <p role="alert" className="text-destructive">{t.last_error}</p>
               )}
-              <p className="text-xs text-muted-foreground">Attempts: {t.attempt_count}{t.published_at ? ` · Published ${formatTime(t.published_at)}` : ""}</p>
+              <p className="text-xs text-muted-foreground">Attempts: {t.attempt_count}{t.published_at && <> · Published <LocalTime iso={t.published_at} /></>}</p>
 
               <div className="flex flex-wrap items-start gap-2">
                 {canRetry(s) && (
@@ -142,7 +180,7 @@ export default async function Page({ params, searchParams }: { params: Promise<{
                   <ul className="mt-2 space-y-1 text-xs">
                     {attempts.map((a) => (
                       <li key={a.id} className="rounded border p-2">
-                        <span className="font-medium">{formatTime(a.started_at)}</span> · {a.outcome ?? "in progress"}
+                        <span className="font-medium"><LocalTime iso={a.started_at} /></span> · {a.outcome ?? "in progress"}
                         {a.n8n_execution_id && <span className="text-muted-foreground"> · n8n execution {a.n8n_execution_id}</span>}
                         {a.error && <p className="text-muted-foreground">{a.error}</p>}
                       </li>

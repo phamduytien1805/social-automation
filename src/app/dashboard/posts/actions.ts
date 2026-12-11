@@ -5,7 +5,9 @@ import { redirect } from "next/navigation";
 import { z } from "zod";
 import { PLATFORMS, type Overrides } from "@/lib/validation/composer";
 import { createClient } from "@/lib/supabase/server";
-import { createDraft, publishDraft, saveDraft } from "@/services/publishing/drafts";
+import { createDraft, publishDraft, saveDraft, validateInputForPublish, type SaveMode } from "@/services/publishing/drafts";
+import { cancelScheduledPost, schedulePost, unschedulePost } from "@/services/publishing/schedule";
+import { cleanTimezone, parseScheduledAt } from "@/lib/validation/schedule";
 import { cancelTarget, deletePost, markTargetPublished, retryTargets, type ActionResult } from "@/services/publishing/transitions";
 
 export type ComposerState = { error?: string };
@@ -18,12 +20,17 @@ async function currentUser() {
 
 const to = (path: string, key: "notice" | "error", text: string): never => redirect(`${path}?${key}=${encodeURIComponent(text)}`);
 
-/** Composer submit: intent "draft" saves, intent "publish" saves then publishes through the normal dispatch path. */
+/**
+ * Composer submit. intent "draft" saves as a draft (a scheduled post is unscheduled), "schedule" saves and schedules at
+ * `scheduled_at` (UTC ISO computed in the browser from its local time), "publish" saves then publishes through the
+ * normal dispatch path. Schedule/publish validate the platform rules BEFORE anything is saved.
+ */
 export async function composerAction(_prev: ComposerState, formData: FormData): Promise<ComposerState> {
   const { user } = await currentUser();
   if (!user) return { error: "Not signed in" };
 
-  const intent = formData.get("intent") === "publish" ? "publish" : "draft";
+  const rawIntent = formData.get("intent");
+  const intent = rawIntent === "publish" ? "publish" : rawIntent === "schedule" ? "schedule" : "draft";
   const postIdRaw = String(formData.get("post_id") ?? "");
   const postId = postIdRaw ? z.uuid().safeParse(postIdRaw) : null;
   if (postId && !postId.success) return { error: "Invalid post" };
@@ -37,23 +44,47 @@ export async function composerAction(_prev: ComposerState, formData: FormData): 
     mediaId: typeof media === "string" && media ? media : null,
   };
 
+  let scheduledIso = "";
+  const timezone = cleanTimezone(String(formData.get("timezone") ?? ""));
+  if (intent === "schedule") {
+    scheduledIso = String(formData.get("scheduled_at") ?? "");
+    const t = parseScheduledAt(scheduledIso);
+    if ("error" in t) return { error: t.error };
+  }
+  if (intent !== "draft") {
+    const invalid = await validateInputForPublish(user.id, input);
+    if (invalid) return { error: invalid };
+  }
+
+  const mode: SaveMode = intent === "schedule" ? { kind: "scheduled", dueAt: new Date(scheduledIso), timezone } : intent === "publish" ? { kind: "keep" } : { kind: "draft" };
   let id: string;
+  let version: number;
   if (postId?.success) {
-    const version = Number(formData.get("version"));
-    if (!Number.isInteger(version)) return { error: "Missing draft version. Reload the page." };
-    const r = await saveDraft(user.id, postId.data, version, input);
+    const v = Number(formData.get("version"));
+    if (!Number.isInteger(v)) return { error: "Missing post version. Reload the page." };
+    const r = await saveDraft(user.id, postId.data, v, input, mode);
     if (!r.ok) return { error: r.error };
     id = r.postId;
+    version = r.version;
   } else {
     const r = await createDraft(user.id, input);
     if (!r.ok) return { error: r.error };
     id = r.postId;
+    version = r.version;
   }
   revalidatePath("/dashboard/posts");
   if (intent === "draft") return to(`/dashboard/posts/${id}`, "notice", "Draft saved.");
 
-  const pub = await publishDraft(user.id, id);
-  if (!pub.ok) return to(`/dashboard/posts/${id}/edit`, "error", `Saved as a draft, but not published: ${pub.error}`);
+  if (intent === "schedule") {
+    // An existing post was scheduled atomically by save_post; a brand-new draft is scheduled right after creation.
+    if (postId?.success) return to(`/dashboard/posts/${id}`, "notice", "Scheduled.");
+    const s = await schedulePost(user.id, id, scheduledIso, { expectedVersion: version, timezone });
+    if (!s.ok) return to(`/dashboard/posts/${id}/edit`, "error", `Saved as a draft, but not scheduled: ${s.error}`);
+    return to(`/dashboard/posts/${id}`, "notice", "Scheduled.");
+  }
+
+  const pub = await publishDraft(user.id, id, undefined, { expectedVersion: version });
+  if (!pub.ok) return to(`/dashboard/posts/${id}/edit`, "error", `Saved, but not published: ${pub.error}`);
   return to(`/dashboard/posts/${id}`, "notice", pub.message);
 }
 
@@ -122,4 +153,41 @@ export async function deletePostAction(formData: FormData) {
   revalidatePath("/dashboard/posts");
   if (r.ok) return to("/dashboard/posts", "notice", "Post deleted from this app. Anything already published on the platforms was not removed.");
   return finish(postId, r);
+}
+
+function versionOf(formData: FormData): number | undefined {
+  const v = formData.get("version");
+  return v === null || v === "" ? undefined : Number.isInteger(Number(v)) ? Number(v) : undefined;
+}
+
+/** Scheduled -> draft. Fails cleanly if the dispatcher already claimed the targets. */
+export async function unscheduleAction(formData: FormData) {
+  const postId = String(formData.get("post_id") ?? "");
+  const p = await ownedPost(postId);
+  if (!p) return to("/dashboard/posts", "error", "Post not found.");
+  finish(postId, await unschedulePost(p.userId, postId, versionOf(formData)));
+}
+
+/** Scheduled -> cancelled. */
+export async function cancelScheduledAction(formData: FormData) {
+  const postId = String(formData.get("post_id") ?? "");
+  const p = await ownedPost(postId);
+  if (!p) return to("/dashboard/posts", "error", "Post not found.");
+  finish(postId, await cancelScheduledPost(p.userId, postId, versionOf(formData)));
+}
+
+/** Publish a scheduled post right now (same dispatch path). */
+export async function publishNowAction(formData: FormData) {
+  const postId = String(formData.get("post_id") ?? "");
+  const p = await ownedPost(postId);
+  if (!p) return to("/dashboard/posts", "error", "Post not found.");
+  finish(postId, await publishDraft(p.userId, postId, undefined, { expectedVersion: versionOf(formData) }));
+}
+
+/** Change only the time of a scheduled post (`scheduled_at` is the UTC instant the browser computed from its local time). */
+export async function rescheduleAction(formData: FormData) {
+  const postId = String(formData.get("post_id") ?? "");
+  const p = await ownedPost(postId);
+  if (!p) return to("/dashboard/posts", "error", "Post not found.");
+  finish(postId, await schedulePost(p.userId, postId, String(formData.get("scheduled_at") ?? ""), { expectedVersion: versionOf(formData), timezone: String(formData.get("timezone") ?? "") }));
 }

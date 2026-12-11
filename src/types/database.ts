@@ -236,12 +236,22 @@ isOneToOne: true
             "acquire_n8n_reconcile_lock":
 { Args: { "p_ttl_seconds"?: number,"p_user_id": string }; Returns: string
                            },
+"cancel_scheduled_post":
+{ Args: { "p_expected_version"?: number,"p_post_id": string,"p_user_id": string }; Returns: {
+              "new_version": number,"result": string
+            }[]
+                           },
 "cancel_target":
 { Args: { "p_target_id": string,"p_user_id": string }; Returns: boolean
                            },
 "claim_dispatch":
 { Args: { "p_dispatch_id": string,"p_user_id": string }; Returns: {
               "attempt_count": number,"caption": string,"platform": string,"platform_account_id": string,"platform_container_id": string,"post_id": string,"social_account_id": string,"target_id": string
+            }[]
+                           },
+"claim_due_targets":
+{ Args: { "p_max_posts"?: number }; Returns: {
+              "dispatch_id": string,"outcome": string,"post_id": string,"target_id": string,"user_id": string
             }[]
                            },
 "delete_post":
@@ -273,9 +283,27 @@ isOneToOne: true
               "new_version": number,"removed_paths": (string)[],"result": string
             }[]
                            },
+"save_post":
+{ Args: { "p_account_ids": (string)[],"p_caption": string,"p_due_at"?: string,"p_expected_version": number,"p_media_id": string,"p_mode": string,"p_overrides": Json,"p_post_id": string,"p_timezone"?: string,"p_user_id": string }; Returns: {
+              "new_version": number,"removed_paths": (string)[],"result": string
+            }[]
+                           },
+"schedule_post":
+{ Args: { "p_due_at": string,"p_expected_version": number,"p_post_id": string,"p_timezone"?: string,"p_user_id": string }; Returns: {
+              "new_version": number,"result": string
+            }[]
+                           },
 "sweep_stuck_targets":
 { Args: { "p_older_than"?: string,"p_user_id": string }; Returns: {
               "post_id": string
+            }[]
+                           },
+"trigger_dispatch":
+{ Args: Record<PropertyKey, never>; Returns: number
+                           },
+"unschedule_post":
+{ Args: { "p_expected_version"?: number,"p_post_id": string,"p_user_id": string }; Returns: {
+              "new_version": number,"result": string
             }[]
                            }
           }

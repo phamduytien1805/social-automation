@@ -13,7 +13,7 @@ export default async function Page() {
       <Card>
         <CardHeader>
           <CardTitle>Compose</CardTitle>
-          <CardDescription>Save a draft to finish later, or publish now to the selected accounts via n8n.</CardDescription>
+          <CardDescription>Save a draft to finish later, schedule it (your local time), or publish now to the selected accounts via n8n.</CardDescription>
         </CardHeader>
         <CardContent><Composer accounts={accounts} /></CardContent>
       </Card>

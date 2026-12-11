@@ -1,6 +1,6 @@
 import { notFound, redirect } from "next/navigation";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { isEditableDraft } from "@/lib/posts/logic";
+import { canModifyScheduled, isEditablePost, type TargetStatus } from "@/lib/posts/logic";
 import type { Overrides, Platform } from "@/lib/validation/composer";
 import { createClient } from "@/lib/supabase/server";
 import { Composer, type ComposerInitial } from "../../composer";
@@ -14,11 +14,13 @@ export default async function Page({ params, searchParams }: { params: Promise<{
   const supabase = await createClient();
   const { data: post } = await supabase
     .from("posts")
-    .select("id, caption, status, version, post_media(id, storage_path, width, height, position), post_targets(social_account_id, platform, status, caption_override)")
+    .select("id, caption, status, version, scheduled_at, post_media(id, storage_path, width, height, position), post_targets(social_account_id, platform, status, caption_override)")
     .eq("id", id)
     .maybeSingle();
   if (!post) notFound();
-  if (!isEditableDraft(post.status as never)) redirect(`/dashboard/posts/${id}?error=${encodeURIComponent("Only drafts can be edited.")}`);
+  if (!isEditablePost(post.status as never) || (post.status === "scheduled" && !canModifyScheduled("scheduled", post.post_targets.map((t) => t.status as TargetStatus)))) {
+    redirect(`/dashboard/posts/${id}?error=${encodeURIComponent("Only drafts and scheduled posts that have not started publishing can be edited.")}`);
+  }
 
   const accounts = await loadComposerAccounts(supabase);
   const live = post.post_targets.filter((t) => t.status === "pending");
@@ -33,14 +35,14 @@ export default async function Page({ params, searchParams }: { params: Promise<{
 
   return (
     <div className="max-w-2xl space-y-4">
-      <h1 className="text-2xl font-semibold">Edit draft</h1>
+      <h1 className="text-2xl font-semibold">{post.status === "scheduled" ? "Edit scheduled post" : "Edit draft"}</h1>
       <Card>
         <CardHeader>
           <CardTitle>Compose</CardTitle>
-          <CardDescription>Changes are saved when you press Save as draft or Publish now.</CardDescription>
+          <CardDescription>Changes are saved when you press Save as draft, Schedule or Publish now.</CardDescription>
         </CardHeader>
         <CardContent>
-          <Composer accounts={accounts} initialError={sp.error} initial={{ postId: post.id, version: post.version, caption: post.caption, overrides, accountIds: live.map((t) => t.social_account_id), media }} />
+          <Composer accounts={accounts} initialError={sp.error} initial={{ postId: post.id, version: post.version, caption: post.caption, overrides, accountIds: live.map((t) => t.social_account_id), media, scheduledAt: post.status === "scheduled" ? post.scheduled_at : null }} />
         </CardContent>
       </Card>
     </div>

@@ -3,7 +3,8 @@ import { AtSign, Camera, Plus, ThumbsUp } from "lucide-react";
 import { PostStatusBadge } from "@/components/post-status-badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
-import { formatTime, snippet } from "@/lib/posts/format";
+import { LocalTime } from "@/components/local-time";
+import { snippet } from "@/lib/posts/format";
 import { FILTER_LABELS, parseStatusFilter, STATUS_FILTERS, statusesForFilter } from "@/lib/posts/logic";
 import { createClient } from "@/lib/supabase/server";
 import { sweepStuckTargets } from "@/services/publishing/transitions";
@@ -22,7 +23,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ s
 
   let q = supabase
     .from("posts")
-    .select("id, caption, status, created_at, published_at, post_media(storage_path, position), post_targets(id, status, platform, social_accounts(display_name))")
+    .select("id, caption, status, scheduled_at, created_at, published_at, post_media(storage_path, position), post_targets(id, status, platform, social_accounts(display_name))")
     .order("created_at", { ascending: false })
     .range(page * PAGE_SIZE, page * PAGE_SIZE + PAGE_SIZE); // one extra row tells us whether there is a next page
   const statuses = statusesForFilter(filter);
@@ -73,6 +74,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ s
                       <p className="text-sm">{snippet(p.caption)}</p>
                       <div className="flex flex-wrap items-center gap-2">
                         <PostStatusBadge status={p.status} />
+                        {p.status === "scheduled" && p.scheduled_at && <span className="text-xs font-medium"><LocalTime iso={p.scheduled_at} prefix="for " /></span>}
                         {p.post_targets.map((t) => (
                           <span key={t.id} className="inline-flex items-center gap-1 text-xs text-muted-foreground" title={t.social_accounts?.display_name ?? t.platform}>
                             <Icon p={t.platform} /> <PostStatusBadge status={t.status} />
@@ -80,7 +82,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ s
                         ))}
                       </div>
                       <p className="text-xs text-muted-foreground">
-                        Created {formatTime(p.created_at)}{p.published_at ? ` · Published ${formatTime(p.published_at)}` : ""}
+                        Created <LocalTime iso={p.created_at} />{p.published_at && <> · Published <LocalTime iso={p.published_at} /></>}
                       </p>
                     </div>
                   </CardContent>

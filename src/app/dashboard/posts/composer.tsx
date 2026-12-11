@@ -1,14 +1,16 @@
 "use client";
 
 import { AtSign, Camera, ImagePlus, ThumbsUp, X } from "lucide-react";
-import { useActionState, useMemo, useRef, useState } from "react";
+import { useActionState, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { prepareImage, type PreparedImage } from "@/lib/media/client-image";
 import { createClient } from "@/lib/supabase/client";
 import { countHashtags, GENERIC_CAPTION_MAX, INSTAGRAM_CAPTION_MAX, INSTAGRAM_HASHTAG_MAX, THREADS_TEXT_MAX, threadsLength } from "@/lib/validation/caption";
 import { effectiveCaption, PLATFORMS, validateComposer, validateDraft, type Overrides, type Platform } from "@/lib/validation/composer";
+import { formatLocal } from "@/lib/posts/format";
 import { checkInstagramAspect } from "@/lib/validation/media";
+import { localInputToIso, toLocalInput, validateScheduleTime } from "@/lib/validation/schedule";
 import { composerAction, type ComposerState } from "./actions";
 
 export interface ComposerAccount {
@@ -24,6 +26,8 @@ export interface ComposerInitial {
   overrides: Overrides;
   accountIds: string[];
   media: { id: string; url: string; width: number | null; height: number | null } | null;
+  /** UTC ISO instant when editing a scheduled post, else null. */
+  scheduledAt?: string | null;
 }
 
 interface Uploaded {
@@ -37,6 +41,8 @@ interface Pending {
   file: File;
   prepared: PreparedImage;
 }
+
+const subscribe = () => () => {};
 
 const LABEL: Record<Platform, string> = { facebook: "Facebook Page", instagram: "Instagram", threads: "Threads" };
 const PlatformIcon = ({ p }: { p: string }) => (p === "instagram" ? <Camera className="size-4" /> : p === "threads" ? <AtSign className="size-4" /> : <ThumbsUp className="size-4" />);
@@ -66,7 +72,17 @@ export function Composer({ accounts, initial, initialError }: { accounts: Compos
   const [busy, setBusy] = useState(false);
   const [imageError, setImageError] = useState<string | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
-  const [state, action, pending] = useActionState<ComposerState, FormData>((prev, fd) => composerAction(prev, fd), {});
+  // Schedule: the picker works in the browser's local time; the UTC instant + IANA zone are attached at submit.
+  const hydrated = useSyncExternalStore(subscribe, () => true, () => false); // false on the server + hydration pass: no zone-dependent markup
+  const [picked, setPicked] = useState<string | null>(null);
+  const [pickedError, setPickedError] = useState<string | null>(null);
+  const scheduleValue = picked ?? (hydrated && initial?.scheduledAt ? toLocalInput(new Date(initial.scheduledAt)) : "");
+  const scheduleIso = scheduleValue ? localInputToIso(scheduleValue) : null;
+  const [state, action, pending] = useActionState<ComposerState, FormData>((prev, fd) => {
+    fd.set("scheduled_at", scheduleIso ?? "");
+    fd.set("timezone", Intl.DateTimeFormat().resolvedOptions().timeZone);
+    return composerAction(prev, fd);
+  }, {});
 
   const platforms = useMemo(() => [...new Set(accounts.filter((a) => selected.includes(a.id)).map((a) => a.platform))], [accounts, selected]);
   const igSelected = platforms.includes("instagram");
@@ -196,13 +212,31 @@ export function Composer({ accounts, initial, initialError }: { accounts: Compos
         ))}
       </fieldset>
 
+      <div className="space-y-1">
+        <label htmlFor="schedule-at" className="text-sm font-medium">Schedule for (optional, your local time)</label>
+        <input
+          id="schedule-at"
+          type="datetime-local"
+          value={scheduleValue}
+          onChange={(e) => {
+            setPicked(e.target.value);
+            const iso = e.target.value ? localInputToIso(e.target.value) : null;
+            setPickedError(e.target.value ? (iso ? validateScheduleTime(new Date(iso)) : "Pick a valid date and time.") : null);
+          }}
+          className="h-9 rounded-md border bg-transparent px-2 text-sm"
+        />
+        {scheduleIso && !pickedError && <p className="text-xs text-muted-foreground">Will publish {formatLocal(scheduleIso)}. Between 2 minutes and 60 days from now.</p>}
+        {pickedError && <p role="alert" className="text-sm text-destructive">{pickedError}</p>}
+      </div>
+
       {touched && publishErrors.map((e) => <p key={e} role="alert" className="text-sm text-destructive">{e}</p>)}
       {(state.error || initialError) && <p role="alert" className="text-sm text-destructive">{state.error ?? initialError}</p>}
       <div className="flex flex-wrap gap-2">
         <Button type="submit" name="intent" value="draft" variant="outline" disabled={busyAll || draftErrors.length > 0}>{pending ? "Saving..." : "Save as draft"}</Button>
+        <Button type="submit" name="intent" value="schedule" variant="secondary" disabled={busyAll || publishErrors.length > 0 || selected.length === 0 || !scheduleIso || !!pickedError}>{pending ? "Working..." : initial?.scheduledAt ? "Save and keep scheduled" : "Schedule"}</Button>
         <Button type="submit" name="intent" value="publish" disabled={busyAll || publishErrors.length > 0 || selected.length === 0}>{pending ? "Working..." : "Publish now"}</Button>
       </div>
-      {initial && <p className="text-xs text-muted-foreground">Editing a draft. If it was changed in another tab, saving is refused so nothing is overwritten.</p>}
+      {initial && <p className="text-xs text-muted-foreground">{initial.scheduledAt ? "Editing a scheduled post. Save as draft unschedules it. " : "Editing a draft. "}If it was changed in another tab, or publishing already started, saving is refused so nothing is overwritten.</p>}
     </form>
   );
 }

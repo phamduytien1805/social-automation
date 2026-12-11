@@ -54,7 +54,8 @@ describe("status filters", () => {
   });
   it("maps filters to post statuses", () => {
     expect(statusesForFilter("all")).toBeNull();
-    expect(statusesForFilter("in_progress")).toEqual(["processing", "scheduled"]);
+    expect(statusesForFilter("in_progress")).toEqual(["processing"]);
+    expect(statusesForFilter("scheduled")).toEqual(["scheduled"]);
     expect(statusesForFilter("draft")).toEqual(["draft"]);
     expect(statusesForFilter("partially_published")).toEqual(["partially_published"]);
     expect(STATUS_FILTERS).toContain("published");

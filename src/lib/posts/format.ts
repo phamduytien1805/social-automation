@@ -1,6 +1,15 @@
-/** Timestamps are rendered on the server, so show them in UTC explicitly instead of guessing the viewer's zone. */
-const fmt = new Intl.DateTimeFormat("en-GB", { dateStyle: "medium", timeStyle: "short", timeZone: "UTC" });
-export const formatTime = (iso: string | null | undefined) => (iso ? `${fmt.format(new Date(iso))} UTC` : "");
+/**
+ * Timestamps render in the viewer's LOCAL time via the <LocalTime> client component. These helpers are pure:
+ * `formatUtc` is the server/first-paint fallback (so server HTML and the hydration render agree) and `formatLocal`
+ * is used once hydrated in the browser.
+ */
+const base: Intl.DateTimeFormatOptions = { year: "numeric", month: "short", day: "numeric", hour: "2-digit", minute: "2-digit", hour12: false };
+const utc = new Intl.DateTimeFormat("en-GB", { ...base, timeZone: "UTC" });
+
+export const formatUtc = (iso: string | null | undefined) => (iso ? `${utc.format(new Date(iso))} UTC` : "");
+/** e.g. "15 Dec 2026, 14:30 GMT+7" in the zone of the runtime this executes in. */
+export const formatLocal = (iso: string | null | undefined, timeZone?: string) =>
+  iso ? new Intl.DateTimeFormat("en-GB", { ...base, timeZoneName: "short", ...(timeZone ? { timeZone } : {}) }).format(new Date(iso)) : "";
 
 export function snippet(text: string, max = 120): string {
   const t = text.replace(/\s+/g, " ").trim();

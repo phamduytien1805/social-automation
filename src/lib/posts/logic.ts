@@ -7,12 +7,13 @@ export type TargetStatus = "pending" | "queued" | "publishing" | "published" | "
 export const STUCK_AFTER_MINUTES = 15;
 export const UNKNOWN_MESSAGE = "We can't tell whether this was published. Check the platform.";
 
-export const STATUS_FILTERS = ["all", "draft", "published", "partially_published", "failed", "in_progress", "cancelled"] as const;
+export const STATUS_FILTERS = ["all", "draft", "scheduled", "published", "partially_published", "failed", "in_progress", "cancelled"] as const;
 export type StatusFilter = (typeof STATUS_FILTERS)[number];
 
 export const FILTER_LABELS: Record<StatusFilter, string> = {
   all: "All",
   draft: "Drafts",
+  scheduled: "Scheduled",
   published: "Published",
   partially_published: "Partially published",
   failed: "Failed",
@@ -24,13 +25,13 @@ export function parseStatusFilter(v: string | undefined | null): StatusFilter {
   return (STATUS_FILTERS as readonly string[]).includes(v ?? "") ? (v as StatusFilter) : "all";
 }
 
-/** Post statuses matched by a filter (null = no filter). "In progress" = being published or waiting to be. */
+/** Post statuses matched by a filter (null = no filter). "In progress" = being published right now. */
 export function statusesForFilter(f: StatusFilter): PostStatus[] | null {
   switch (f) {
     case "all":
       return null;
     case "in_progress":
-      return ["processing", "scheduled"];
+      return ["processing"];
     default:
       return [f];
   }
@@ -41,6 +42,15 @@ export const canRetryAnyway = (s: TargetStatus) => s === "unknown";
 export const canMarkPublished = (s: TargetStatus) => s === "unknown";
 export const canCancelTarget = (s: TargetStatus) => s === "pending";
 export const isEditableDraft = (s: PostStatus) => s === "draft";
+export const isScheduled = (s: PostStatus) => s === "scheduled";
+/** The composer can edit a post while it is a draft or scheduled. */
+export const isEditablePost = (s: PostStatus) => s === "draft" || s === "scheduled";
+/**
+ * A scheduled post can be edited / rescheduled / unscheduled / cancelled / published now only while every target is
+ * still pending (or removed). The database re-checks this atomically against the dispatcher; this decides what the UI offers.
+ */
+export const canModifyScheduled = (s: PostStatus, targets: TargetStatus[]) =>
+  s === "scheduled" && targets.every((t) => t === "pending" || t === "cancelled");
 export const hasInFlight = (statuses: TargetStatus[]) => statuses.some((s) => s === "queued" || s === "publishing");
 /** A post can be deleted (app record only) while none of its targets is queued or publishing. */
 export const canDeletePost = (statuses: TargetStatus[]) => !hasInFlight(statuses);

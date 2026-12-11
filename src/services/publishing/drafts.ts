@@ -20,8 +20,12 @@ export type DraftResult = { ok: true; postId: string; version: number } | { ok: 
 
 const RPC_ERRORS: Record<string, string> = {
   not_found: "Post not found.",
-  not_draft: "This post is no longer a draft, so it can't be edited.",
-  conflict: "This draft was changed somewhere else (another tab or device). Reload the page to see the latest version, then re-apply your edits.",
+  not_draft: "This post is no longer a draft or scheduled post, so it can't be changed. It may already be publishing.",
+  not_scheduled: "This post is no longer scheduled. It may already be publishing.",
+  locked: "Publishing has already started for this post, so it can't be changed any more.",
+  past: "Pick a time at least 2 minutes from now.",
+  too_far: "You can schedule at most 60 days ahead.",
+  conflict: "This post was changed somewhere else (another tab or device). Reload the page to see the latest version, then re-apply your edits.",
   bad_account: "Some selected accounts are not connected or active.",
   bad_media: "The image was not found. Please upload it again.",
   inactive_account: "One of the selected accounts needs to be reconnected (Social Accounts).",
@@ -80,15 +84,24 @@ export async function createDraft(userId: string, raw: DraftInput): Promise<Draf
   return { ok: true, postId: post.id, version: post.version };
 }
 
-/** Edit a draft (optimistic lock on posts.version). A stale version fails with a clear message and changes nothing. */
-export async function saveDraft(userId: string, postId: string, expectedVersion: number, raw: DraftInput): Promise<DraftResult> {
+/**
+ * What an edit does to the post's state: `draft` = save as draft (a scheduled post is unscheduled), `scheduled` = save and
+ * schedule at `dueAt` (UTC), `keep` = save the content and leave the draft/scheduled state and time as they are.
+ */
+export type SaveMode = { kind: "draft" } | { kind: "keep" } | { kind: "scheduled"; dueAt: Date; timezone?: string | null };
+
+/**
+ * Edit a draft or a scheduled post (optimistic lock on posts.version; a scheduled post is also refused once any target
+ * left `pending`). A stale version fails with a clear message and changes nothing.
+ */
+export async function saveDraft(userId: string, postId: string, expectedVersion: number, raw: DraftInput, mode: SaveMode = { kind: "draft" }): Promise<DraftResult> {
   const p = parse(raw);
   if (p.error !== undefined) return { ok: false, error: p.error };
   const { data: d } = p;
   const db = createAdminClient();
   const { data: accounts } = await db.from("social_accounts").select("id, platform").eq("user_id", userId).in("id", d.accountIds);
   const overrides = cleanOverrides(d.overrides, (accounts ?? []).map((a) => a.platform as Platform));
-  const { data, error } = await db.rpc("save_draft", {
+  const { data, error } = await db.rpc("save_post", {
     p_user_id: userId,
     p_post_id: postId,
     p_expected_version: expectedVersion,
@@ -96,6 +109,8 @@ export async function saveDraft(userId: string, postId: string, expectedVersion:
     p_account_ids: d.accountIds,
     p_overrides: overrides,
     p_media_id: d.mediaId as unknown as string, // null = no image (generated type is not nullable)
+    p_mode: mode.kind,
+    ...(mode.kind === "scheduled" ? { p_due_at: mode.dueAt.toISOString(), p_timezone: mode.timezone ?? undefined } : {}),
   });
   const row = data?.[0];
   if (error || !row) {
@@ -109,33 +124,60 @@ export async function saveDraft(userId: string, postId: string, expectedVersion:
 
 export type PublishDraftResult = { ok: true; message: string } | { ok: false; error: string };
 
+/** Platform rules for publishing (limits, Instagram image + aspect ratio), shared by publish-now and schedule. */
+export function publishErrors(input: { caption: string; overrides: Overrides; platforms: Platform[]; hasImage: boolean; media?: { width: number | null; height: number | null } | null }): string[] {
+  const errors = validateComposer({ caption: input.caption, overrides: input.overrides, hasImage: input.hasImage, platforms: input.platforms });
+  if (input.platforms.includes("instagram") && input.media?.width && input.media.height) {
+    const ratio = checkInstagramAspect(input.media.width, input.media.height);
+    if (ratio) errors.push(ratio);
+  }
+  return errors;
+}
+
 /**
- * Publish a draft now: validate every platform with its effective caption, queue all pending targets atomically
- * (publish_draft RPC) and dispatch through the same path as every other publish (dispatchToN8n).
+ * Validate what the user is about to publish/schedule from the composer's raw input, BEFORE anything is saved
+ * (so a failed schedule never leaves invalid content on a scheduled post). Returns an error message or null.
  */
-export async function publishDraft(userId: string, postId: string, dispatch: typeof dispatchToN8n = dispatchToN8n): Promise<PublishDraftResult> {
+export async function validateInputForPublish(userId: string, raw: DraftInput): Promise<string | null> {
+  const p = parse(raw);
+  if (p.error !== undefined) return p.error;
+  const { data: d } = p;
+  const db = createAdminClient();
+  const { data: accounts } = await db.from("social_accounts").select("id, platform").eq("user_id", userId).eq("status", "active").in("id", d.accountIds);
+  if (!accounts || accounts.length !== d.accountIds.length) return rpcError("bad_account");
+  const platforms = [...new Set(accounts.map((a) => a.platform as Platform))];
+  const { data: media } = d.mediaId ? await db.from("post_media").select("width, height").eq("id", d.mediaId).eq("user_id", userId).maybeSingle() : { data: null };
+  if (d.mediaId && !media) return rpcError("bad_media");
+  return publishErrors({ caption: d.caption, overrides: cleanOverrides(d.overrides, platforms), platforms, hasImage: !!d.mediaId, media })[0] ?? null;
+}
+
+/** Validate a stored draft/scheduled post for publishing from what is in the database. Returns an error message or null. */
+export async function validateStoredPost(userId: string, postId: string): Promise<string | null> {
   const db = createAdminClient();
   const { data: post } = await db.from("posts").select("id, caption, status").eq("id", postId).eq("user_id", userId).maybeSingle();
-  if (!post) return { ok: false, error: rpcError("not_found") };
-  if (post.status !== "draft") return { ok: false, error: rpcError("not_draft") };
+  if (!post) return rpcError("not_found");
+  if (post.status !== "draft" && post.status !== "scheduled") return rpcError("not_draft");
   const [{ data: targets }, { data: media }] = await Promise.all([
     db.from("post_targets").select("platform, caption_override").eq("post_id", postId).eq("status", "pending"),
     db.from("post_media").select("width, height").eq("post_id", postId),
   ]);
-  if (!targets?.length) return { ok: false, error: rpcError("nothing") };
-
-  const platforms = targets.map((t) => t.platform as Platform);
+  if (!targets?.length) return rpcError("nothing");
   const overrides: Overrides = {};
   for (const t of targets) if (t.caption_override?.trim()) overrides[t.platform as Platform] = t.caption_override;
-  const errors = validateComposer({ caption: post.caption, overrides, hasImage: !!media?.length, platforms });
-  if (platforms.includes("instagram") && media?.[0]?.width && media[0].height) {
-    const ratio = checkInstagramAspect(media[0].width, media[0].height);
-    if (ratio) errors.push(ratio);
-  }
-  if (errors.length) return { ok: false, error: errors[0] };
+  return publishErrors({ caption: post.caption, overrides, platforms: targets.map((t) => t.platform as Platform), hasImage: !!media?.length, media: media?.[0] })[0] ?? null;
+}
 
+/**
+ * Publish a draft or scheduled post now: validate every platform with its effective caption, queue all pending targets
+ * atomically (publish_draft RPC, which fails cleanly if the dispatcher already claimed a scheduled post) and dispatch
+ * through the same path as every other publish (dispatchToN8n).
+ */
+export async function publishDraft(userId: string, postId: string, dispatch: typeof dispatchToN8n = dispatchToN8n, opts: { expectedVersion?: number } = {}): Promise<PublishDraftResult> {
+  const invalid = await validateStoredPost(userId, postId);
+  if (invalid) return { ok: false, error: invalid };
+  const db = createAdminClient();
   const dispatchId = randomUUID();
-  const { data, error } = await db.rpc("publish_draft", { p_user_id: userId, p_post_id: postId, p_dispatch_id: dispatchId });
+  const { data, error } = await db.rpc("publish_draft", { p_user_id: userId, p_post_id: postId, p_dispatch_id: dispatchId, ...(opts.expectedVersion !== undefined ? { p_expected_version: opts.expectedVersion } : {}) });
   const row = data?.[0];
   if (error || !row) {
     adminError("publish draft", error);
