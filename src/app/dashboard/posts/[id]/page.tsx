@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { ExternalLink, Pencil, RotateCw } from "lucide-react";
+import { ArrowClockwise, ArrowSquareOut, PencilSimple } from "@phosphor-icons/react/dist/ssr";
 import { ConfirmForm } from "@/components/confirm-form";
 import { Col, Grid } from "@/components/grid";
 import { Notice } from "@/components/notice";
@@ -8,6 +8,7 @@ import { PageHeader } from "@/components/page-header";
 import { PlatformLabel } from "@/components/platform-icon";
 import { Section } from "@/components/section";
 import { StatusBadge } from "@/components/status-badge";
+import { Tile } from "@/components/tile";
 import { Button } from "@/components/ui/button";
 import { MediaStrip } from "./media-strip";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
@@ -53,9 +54,8 @@ export default async function Page({ params, searchParams }: { params: Promise<{
   const scheduledOpen = canModifyScheduled(status, statuses);
 
   return (
-    <div className="space-y-8">
+    <div className="space-y-10">
       <PageHeader
-        eyebrow="Post"
         title={snippet(post.caption, 70)}
         description={
           <span className="flex flex-wrap items-center gap-x-3 gap-y-2">
@@ -69,10 +69,10 @@ export default async function Page({ params, searchParams }: { params: Promise<{
             {nFailed > 0 && (
               <form action={retryAllFailedAction}>
                 <input type="hidden" name="post_id" value={post.id} />
-                <Button type="submit" variant="outline"><RotateCw /> Retry all failed ({nFailed})</Button>
+                <Button type="submit" variant="outline"><ArrowClockwise /> Retry all failed ({nFailed})</Button>
               </form>
             )}
-            {(isEditableDraft(status) || scheduledOpen) && <Button asChild><Link href={`/dashboard/posts/${post.id}/edit`}><Pencil /> Edit</Link></Button>}
+            {(isEditableDraft(status) || scheduledOpen) && <Button asChild><Link href={`/dashboard/posts/${post.id}/edit`}><PencilSimple /> Edit</Link></Button>}
           </>
         }
       />
@@ -80,15 +80,15 @@ export default async function Page({ params, searchParams }: { params: Promise<{
       {sp.notice && <Notice tone="success">{sp.notice}</Notice>}
 
       <Grid>
-        <Col span={8} className="space-y-10">
-          <Section eyebrow="Content" title="Caption and media">
-            <div className="space-y-4 border-y border-border py-5">
+        <Col span={8} className="space-y-8">
+          <Section title="Caption and media">
+            <Tile className="space-y-5">
               {mediaStrip.length > 0 && <MediaStrip items={mediaStrip} />}
-              <p className="min-w-0 text-[15px] leading-relaxed whitespace-pre-wrap">{post.caption || "(no caption)"}</p>
-            </div>
+              <p className="min-w-0 type-body-lg whitespace-pre-wrap">{post.caption || "(no caption)"}</p>
+            </Tile>
           </Section>
 
-          <Section eyebrow="Delivery" title="Targets">
+          <Section title="Targets">
             <Table className="min-w-[640px]">
               <caption className="sr-only">Publishing status per account</caption>
               <TableHeader>
@@ -113,23 +113,23 @@ export default async function Page({ params, searchParams }: { params: Promise<{
                         <StatusBadge status={t.status} />
                         <p className="type-meta">Attempts: {t.attempt_count}</p>
                       </TableCell>
-                      <TableCell className="space-y-2 text-[13px]">
+                      <TableCell className="space-y-2 text-[14px]">
                         {s === "unknown" ? (
                           <p role="alert" className="text-danger">{UNKNOWN_MESSAGE}</p>
                         ) : (
                           t.last_error && <p role="alert" className="text-danger">{redactString(t.last_error)}</p>
                         )}
-                        {t.caption_override && <p className="whitespace-pre-wrap rounded-sm bg-surface-2 p-2 text-xs"><span className="font-medium">Caption for this platform:</span> {t.caption_override}</p>}
+                        {t.caption_override && <p className="whitespace-pre-wrap rounded-md bg-chip p-3 text-[13px]"><span className="font-medium">Caption for this platform:</span> {t.caption_override}</p>}
                         {t.published_at && <p className="type-meta">Published <LocalTime iso={t.published_at} /></p>}
                         {t.platform_post_url && (
-                          <a href={t.platform_post_url} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 font-medium underline underline-offset-4 hover:text-muted-foreground">
-                            View on {PLATFORM_LABEL[t.platform] ?? t.platform} <ExternalLink className="size-3.5" />
+                          <a href={t.platform_post_url} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 font-medium underline underline-offset-4 hover:text-accent">
+                            View on {PLATFORM_LABEL[t.platform] ?? t.platform} <ArrowSquareOut className="size-4" />
                           </a>
                         )}
                         {attempts.length > 0 && (
                           <details>
-                            <summary className="type-meta font-medium">Attempt history ({attempts.length})</summary>
-                            <ul className="mt-2 divide-y divide-border border-y border-border text-xs">
+                            <summary className="type-meta font-medium text-accent">Attempt history ({attempts.length})</summary>
+                            <ul className="mt-2 divide-y divide-border text-[13px]">
                               {attempts.map((a) => (
                                 <li key={a.id} className="py-2">
                                   <span className="font-medium"><LocalTime iso={a.started_at} /></span> · {a.outcome ?? "in progress"}
@@ -146,12 +146,12 @@ export default async function Page({ params, searchParams }: { params: Promise<{
                           {canRetry(s) && (
                             <form action={retryTargetAction}>
                               <input type="hidden" name="target_id" value={t.id} />
-                              <Button type="submit" size="sm" variant="outline"><RotateCw /> Retry</Button>
+                              <Button type="submit" size="sm" variant="outline"><ArrowClockwise /> Retry</Button>
                             </form>
                           )}
                           {canMarkPublished(s) && (
-                            <details className="rounded-md border border-border p-2">
-                              <summary className="text-[13px] font-medium">Mark as published</summary>
+                            <details className="rounded-md bg-chip p-3">
+                              <summary className="text-[14px] font-medium">Mark as published</summary>
                               <form action={markPublishedAction} className="mt-2 flex flex-col gap-2">
                                 <input type="hidden" name="target_id" value={t.id} />
                                 <Input name="url" type="url" placeholder="Link to the post (optional)" className="w-60" aria-label="Post URL" />
@@ -188,10 +188,10 @@ export default async function Page({ params, searchParams }: { params: Promise<{
           </Section>
         </Col>
 
-        <Col span={4} className="space-y-10">
+        <Col span={4} className="space-y-8">
           {status === "scheduled" && post.scheduled_at && (
-            <Section eyebrow="Schedule" title="Scheduled">
-              <div className="space-y-4 border-y border-border py-4">
+            <Section title="Scheduled">
+              <Tile className="space-y-4">
                 <p className="text-sm font-medium"><LocalTime iso={post.scheduled_at} /></p>
                 {scheduledOpen ? (
                   <div className="flex flex-col items-start gap-2">
@@ -221,12 +221,12 @@ export default async function Page({ params, searchParams }: { params: Promise<{
                 ) : (
                   <p className="text-sm text-muted-foreground">Publishing has started for part of this post, so it can no longer be edited, rescheduled or cancelled here.</p>
                 )}
-              </div>
+              </Tile>
             </Section>
           )}
 
-          <Section eyebrow="Danger zone" title="Delete post">
-            <div className="space-y-4 border-y border-border py-4">
+          <Section title="Delete post">
+            <Tile className="space-y-4">
               <p className="text-sm text-muted-foreground">
                 Deleting removes this post and its uploaded image from this app only. Posts already published on Facebook, Instagram or Threads are <strong className="text-foreground">not</strong> deleted there.
               </p>
@@ -244,7 +244,7 @@ export default async function Page({ params, searchParams }: { params: Promise<{
               ) : (
                 <p className="text-sm text-muted-foreground">Can&apos;t delete while publishing.</p>
               )}
-            </div>
+            </Tile>
           </Section>
         </Col>
       </Grid>

@@ -1,17 +1,23 @@
 import * as React from "react"
 import { cn } from "@/lib/utils"
 
-/** Semantic table, Swiss style: hairline rules, uppercase column labels, no zebra, no card chrome. */
-function Table({ className, ...props }: React.ComponentProps<"table">) {
+/**
+ * Semantic table that lives INSIDE a white tile (28px, no border, soft shadow). Rows are separated by hairlines.
+ * Wide tables scroll inside the tile. Pass `bare` when the table already sits in a Tile (no second tile chrome).
+ */
+function Table({ className, bare, ...props }: React.ComponentProps<"table"> & { bare?: boolean }) {
   return (
-    <div data-slot="table-container" className="relative w-full overflow-x-auto border-y border-border">
-      <table data-slot="table" className={cn("w-full caption-bottom border-collapse text-sm", className)} {...props} />
+    <div
+      data-slot="table-container"
+      className={cn("relative w-full overflow-x-auto", !bare && "rounded-tile bg-surface shadow-tile")}
+    >
+      <table data-slot="table" className={cn("w-full caption-bottom border-collapse text-[15px]", className)} {...props} />
     </div>
   )
 }
 
 function TableHeader({ className, ...props }: React.ComponentProps<"thead">) {
-  return <thead data-slot="table-header" className={cn("border-b border-border bg-surface-2", className)} {...props} />
+  return <thead data-slot="table-header" className={cn("border-b border-border", className)} {...props} />
 }
 
 function TableBody({ className, ...props }: React.ComponentProps<"tbody">) {
@@ -22,7 +28,7 @@ function TableRow({ className, ...props }: React.ComponentProps<"tr">) {
   return (
     <tr
       data-slot="table-row"
-      className={cn("border-b border-border transition-colors duration-150 hover:bg-surface-2/60", className)}
+      className={cn("motion-bento border-b border-border transition-colors hover:bg-surface-2", className)}
       {...props}
     />
   )
@@ -33,14 +39,14 @@ function TableHead({ className, ...props }: React.ComponentProps<"th">) {
     <th
       data-slot="table-head"
       scope="col"
-      className={cn("h-10 px-4 text-left align-middle text-[11px] font-semibold tracking-[0.08em] whitespace-nowrap text-muted-foreground uppercase", className)}
+      className={cn("h-12 px-5 text-left align-middle text-[13px] font-medium whitespace-nowrap text-muted-foreground first:pl-7 last:pr-7", className)}
       {...props}
     />
   )
 }
 
 function TableCell({ className, ...props }: React.ComponentProps<"td">) {
-  return <td data-slot="table-cell" className={cn("px-4 py-3 align-top", className)} {...props} />
+  return <td data-slot="table-cell" className={cn("px-5 py-4 align-top first:pl-7 last:pr-7", className)} {...props} />
 }
 
 function TableCaption({ className, ...props }: React.ComponentProps<"caption">) {

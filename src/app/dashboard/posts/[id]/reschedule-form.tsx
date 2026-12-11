@@ -25,10 +25,10 @@ export function RescheduleForm({ postId, version }: { postId: string; version: n
   }
 
   return (
-    <details className="rounded-md border border-border p-2">
-      <summary className="text-[13px] font-medium">Reschedule</summary>
+    <details className="rounded-md bg-chip p-3">
+      <summary className="text-[14px] font-medium">Reschedule</summary>
       <div className="mt-2 flex flex-col items-start gap-2">
-        <input type="datetime-local" aria-label="New date and time (your local time)" value={value} onChange={(e) => setValue(e.target.value)} className="h-10 rounded-md border border-input bg-background px-3 text-sm focus-visible:border-foreground" />
+        <input type="datetime-local" aria-label="New date and time (your local time)" value={value} onChange={(e) => setValue(e.target.value)} className="h-[50px] rounded-input border border-input bg-surface px-4 text-[15px] focus-visible:border-primary focus-visible:ring-4 focus-visible:ring-focus focus-visible:outline-none focus-visible:shadow-none" />
         <Button type="button" size="sm" disabled={pending || !value} onClick={submit}>{pending ? "Saving…" : "Reschedule"}</Button>
       </div>
       {error && <p role="alert" className="mt-1 text-sm text-danger">{error}</p>}

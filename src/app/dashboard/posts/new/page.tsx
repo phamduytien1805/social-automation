@@ -10,7 +10,6 @@ export default async function Page() {
   return (
     <div className="space-y-8">
       <PageHeader
-        eyebrow="Content"
         title="New post"
         description="Save a draft to finish later, schedule it (your local time), or publish now to the selected accounts via n8n."
       />

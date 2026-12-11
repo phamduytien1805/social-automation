@@ -3,29 +3,31 @@ import { cva, type VariantProps } from "class-variance-authority"
 import { cn } from "@/lib/utils"
 import { Slot } from "radix-ui"
 
-/** Generic small label. For post/target states use <StatusBadge> (marker + text). */
+/** Generic chip: rgba(0,0,0,0.06) pill. `active` = #1D1D1F with white text. `new` = the solid orange badge. For states use <StatusBadge>. */
 const badgeVariants = cva(
-  "inline-flex h-5 w-fit shrink-0 items-center justify-center gap-1 overflow-hidden rounded-sm border border-transparent px-1.5 text-[11px] font-medium tracking-wide whitespace-nowrap [&>svg]:pointer-events-none [&>svg]:size-3",
+  "inline-flex h-6 w-fit shrink-0 items-center justify-center gap-1 overflow-hidden rounded-pill px-2.5 text-[12px] font-medium whitespace-nowrap [&>svg]:pointer-events-none [&>svg]:size-3.5",
   {
     variants: {
       variant: {
-        default: "bg-primary text-primary-foreground",
-        secondary: "bg-surface-2 text-foreground",
-        destructive: "border-destructive text-destructive",
-        outline: "border-border text-foreground",
+        default: "bg-chip text-foreground",
+        secondary: "bg-chip text-foreground",
+        outline: "bg-chip text-foreground",
         ghost: "text-muted-foreground",
-        link: "text-foreground underline underline-offset-4",
+        active: "bg-secondary text-secondary-foreground",
+        new: "bg-orange-text text-white",
+        destructive: "bg-chip text-danger",
+        link: "text-accent hover:underline",
       },
     },
     defaultVariants: {
-      variant: "outline",
+      variant: "default",
     },
   }
 )
 
 function Badge({
   className,
-  variant = "outline",
+  variant = "default",
   asChild = false,
   ...props
 }: React.ComponentProps<"span"> &

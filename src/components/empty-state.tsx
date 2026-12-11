@@ -1,28 +1,37 @@
-import type { LucideIcon } from "lucide-react";
+import type { Icon } from "@phosphor-icons/react";
+import { FeatureIcon, Tile, type IconTone } from "@/components/tile";
 import { cn } from "@/lib/utils";
 
-/** Empty list/table/section. Title says what is missing; description says what to do; `action` is the next step. */
+/**
+ * Empty list/table/section, rendered as a tile: 40px multicolour icon, short headline, one line of help, pill CTA.
+ * `bare` drops the tile (use when already inside a tile).
+ */
 export function EmptyState({
-  icon: Icon,
+  icon,
+  tone = "blue",
   title,
   description,
   action,
+  bare,
   className,
 }: {
-  icon?: LucideIcon;
+  icon?: Icon;
+  tone?: IconTone;
   title: string;
   description?: React.ReactNode;
   action?: React.ReactNode;
+  bare?: boolean;
   className?: string;
 }) {
-  return (
-    <div role="status" className={cn("flex flex-col items-start gap-3 border-y border-border px-0 py-10", className)}>
-      {Icon && <Icon aria-hidden className="size-5 text-muted-foreground" />}
-      <div className="space-y-1">
-        <p className="text-sm font-semibold">{title}</p>
-        {description && <p className="max-w-md text-sm text-muted-foreground">{description}</p>}
+  const body = (
+    <div role="status" className={cn("flex flex-col items-center gap-4 py-6 text-center", className)}>
+      {icon && <FeatureIcon icon={icon} tone={tone} />}
+      <div className="space-y-1.5">
+        <p className="type-section">{title}</p>
+        {description && <p className="mx-auto max-w-md text-[15px] text-muted-foreground">{description}</p>}
       </div>
       {action}
     </div>
   );
+  return bare ? body : <Tile className="py-8 md:py-10">{body}</Tile>;
 }

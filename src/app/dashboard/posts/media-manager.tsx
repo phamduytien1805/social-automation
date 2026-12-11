@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
-import { ArrowLeft, ArrowRight, CircleAlert, ImagePlus, LoaderCircle, RotateCw, Video, X } from "lucide-react";
+import { ArrowClockwise, ArrowLeft, ArrowRight, CircleNotch, ImageSquare, VideoCamera, WarningCircle, X } from "@phosphor-icons/react/dist/ssr";
 import { Notice } from "@/components/notice";
 import { Button } from "@/components/ui/button";
 import { prepareImage } from "@/lib/media/client-image";
@@ -158,7 +158,7 @@ export function useMediaEntries(initial: InitialMedia[] | undefined, igSelected:
 }
 
 function Thumb({ e }: { e: MediaEntry }) {
-  if (!e.previewUrl) return <div className="flex size-full items-center justify-center bg-surface-2 text-muted-foreground"><LoaderCircle aria-hidden className="size-5 animate-spin" /></div>;
+  if (!e.previewUrl) return <div className="flex size-full items-center justify-center bg-surface-2 text-muted-foreground"><CircleNotch aria-hidden className="size-5 animate-spin" /></div>;
   if (e.kind === "video") {
     return <video src={`${e.previewUrl}#t=0.1`} preload="metadata" muted playsInline tabIndex={-1} aria-hidden className="size-full bg-surface-2 object-cover" />;
   }
@@ -201,7 +201,7 @@ export function MediaManager({ manager, issues, issuesId }: Props) {
           setOver(false);
           addFiles([...e.dataTransfer.files]);
         }}
-        className={cn("space-y-3 border border-dashed p-3 transition-colors duration-150", over ? "border-foreground bg-surface-2" : "border-input")}
+        className={cn("motion-bento space-y-4 rounded-md border border-dashed p-4 transition-colors", over ? "border-primary bg-surface-2" : "border-input")}
       >
         <input
           ref={fileRef}
@@ -214,7 +214,7 @@ export function MediaManager({ manager, issues, issuesId }: Props) {
         />
         <div className="flex flex-wrap items-center gap-3">
           <Button type="button" variant="outline" disabled={full} onClick={() => fileRef.current?.click()}>
-            <ImagePlus /> {entries.length ? "Add more" : "Choose images or videos"}
+            <ImageSquare /> {entries.length ? "Add more" : "Choose images or videos"}
           </Button>
           <span className="type-meta">{count}/{MEDIA_LIMITS.maxItems} · or drop files here</span>
         </div>
@@ -230,26 +230,26 @@ export function MediaManager({ manager, issues, issuesId }: Props) {
                 onDragEnd={() => setDragKey(null)}
                 onDragOver={(ev) => { if (dragKey && dragKey !== e.key) ev.preventDefault(); }}
                 onDrop={(ev) => { if (dragKey && dragKey !== e.key) { ev.preventDefault(); ev.stopPropagation(); moveTo(dragKey, e.key); } setDragKey(null); }}
-                className={cn("flex min-w-0 flex-col border bg-background", e.status === "error" || e.status === "fix" ? "border-danger" : "border-border", dragKey === e.key && "opacity-50")}
+                className={cn("flex min-w-0 flex-col overflow-hidden rounded-md bg-surface-2", (e.status === "error" || e.status === "fix") && "ring-2 ring-danger", dragKey === e.key && "opacity-50")}
               >
-                <div className="relative aspect-square overflow-hidden border-b border-border">
+                <div className="relative aspect-square overflow-hidden">
                   <Thumb e={e} />
-                  <span className="tabular absolute top-1 left-1 bg-background px-1.5 text-xs font-semibold border border-border">{i + 1}</span>
+                  <span className="tabular absolute top-2 left-2 rounded-pill bg-surface px-2 text-xs font-semibold shadow-thumb">{i + 1}</span>
                   {e.kind === "video" && (
-                    <span className="tabular absolute right-1 bottom-1 flex items-center gap-1 border border-border bg-background px-1.5 text-xs">
-                      <Video aria-hidden className="size-3" /><span className="sr-only">Video </span>{formatDuration(e.durationMs) || "video"}
+                    <span className="tabular absolute right-2 bottom-2 flex items-center gap-1 rounded-pill bg-surface px-2 text-xs shadow-thumb">
+                      <VideoCamera aria-hidden className="size-3.5" /><span className="sr-only">Video </span>{formatDuration(e.durationMs) || "video"}
                     </span>
                   )}
                 </div>
-                <div className="min-h-9 space-y-1 px-2 py-1.5 text-xs">
-                  {e.status === "uploading" && <p role="status" className="flex items-center gap-1.5 text-muted-foreground"><LoaderCircle aria-hidden className="size-3.5 animate-spin" /> {e.kind === "video" ? "Uploading video…" : "Processing…"}</p>}
+                <div className="min-h-9 space-y-1 px-3 py-2 text-[13px]">
+                  {e.status === "uploading" && <p role="status" className="flex items-center gap-1.5 text-muted-foreground"><CircleNotch aria-hidden className="size-4 animate-spin" /> {e.kind === "video" ? "Uploading video…" : "Processing…"}</p>}
                   {e.status === "ready" && <p className="text-muted-foreground">{e.kind === "video" ? "Video" : "Image"} · ready</p>}
-                  {(e.status === "error" || e.status === "fix") && <p role="alert" className="flex items-start gap-1.5 text-danger"><CircleAlert aria-hidden className="mt-0.5 size-3.5 shrink-0" /><span className="break-words">{e.error}</span></p>}
+                  {(e.status === "error" || e.status === "fix") && <p role="alert" className="flex items-start gap-1.5 text-danger"><WarningCircle aria-hidden className="mt-0.5 size-4 shrink-0" /><span className="break-words">{e.error}</span></p>}
                 </div>
-                <div className="mt-auto flex flex-wrap items-center gap-1 border-t border-border p-1">
+                <div className="mt-auto flex flex-wrap items-center gap-1 p-1.5">
                   <Button type="button" variant="ghost" size="icon-sm" aria-label={`Move item ${i + 1} earlier`} disabled={i === 0} onClick={() => moveBtn(e.key, i, -1)}><ArrowLeft /></Button>
                   <Button type="button" variant="ghost" size="icon-sm" aria-label={`Move item ${i + 1} later`} disabled={i === count - 1} onClick={() => moveBtn(e.key, i, 1)}><ArrowRight /></Button>
-                  {e.status === "error" && e.file && <Button type="button" variant="outline" size="sm" onClick={() => retry(e.key)}><RotateCw /> Retry</Button>}
+                  {e.status === "error" && e.file && <Button type="button" variant="outline" size="sm" onClick={() => retry(e.key)}><ArrowClockwise /> Retry</Button>}
                   {e.status === "fix" && <Button type="button" variant="outline" size="sm" onClick={() => retry(e.key, true)}>Pad to fit</Button>}
                   <Button type="button" variant="ghost" size="icon-sm" className="ml-auto" aria-label={`Remove item ${i + 1}`} onClick={() => remove(e.key)}><X /></Button>
                 </div>

@@ -1,14 +1,16 @@
 "use client";
 
 import Link from "next/link";
-import { Plug } from "lucide-react";
+import { PlugsConnected } from "@phosphor-icons/react/dist/ssr";
 import { EmptyState } from "@/components/empty-state";
 import { useActionState, useId, useMemo, useState, useSyncExternalStore } from "react";
 import { Notice } from "@/components/notice";
 import { PlatformIcon } from "@/components/platform-icon";
+import { Tile } from "@/components/tile";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 import { groupIssues } from "@/lib/media/items";
 import { countHashtags, GENERIC_CAPTION_MAX, INSTAGRAM_CAPTION_MAX, INSTAGRAM_HASHTAG_MAX, THREADS_TEXT_MAX, threadsLength } from "@/lib/validation/caption";
@@ -46,19 +48,19 @@ const LABEL: Record<Platform, string> = { facebook: "Facebook Page", instagram: 
 function Counter({ platform, text }: { platform: Platform; text: string }) {
   if (platform === "instagram") {
     const over = text.length > INSTAGRAM_CAPTION_MAX || countHashtags(text) > INSTAGRAM_HASHTAG_MAX;
-    return <p className={`text-xs ${over ? "text-danger" : "text-muted-foreground"}`}>Instagram: {text.length}/{INSTAGRAM_CAPTION_MAX} characters, {countHashtags(text)}/{INSTAGRAM_HASHTAG_MAX} hashtags</p>;
+    return <p className={`text-[13px] ${over ? "text-danger" : "text-muted-foreground"}`}>Instagram: {text.length}/{INSTAGRAM_CAPTION_MAX} characters, {countHashtags(text)}/{INSTAGRAM_HASHTAG_MAX} hashtags</p>;
   }
   if (platform === "threads") {
-    return <p className={`text-xs ${threadsLength(text) > THREADS_TEXT_MAX ? "text-danger" : "text-muted-foreground"}`}>Threads: {threadsLength(text)}/{THREADS_TEXT_MAX} characters</p>;
+    return <p className={`text-[13px] ${threadsLength(text) > THREADS_TEXT_MAX ? "text-danger" : "text-muted-foreground"}`}>Threads: {threadsLength(text)}/{THREADS_TEXT_MAX} characters</p>;
   }
-  return <p className={`text-xs ${text.length > GENERIC_CAPTION_MAX ? "text-danger" : "text-muted-foreground"}`}>Facebook: {text.length}/{GENERIC_CAPTION_MAX} characters</p>;
+  return <p className={`text-[13px] ${text.length > GENERIC_CAPTION_MAX ? "text-danger" : "text-muted-foreground"}`}>Facebook: {text.length}/{GENERIC_CAPTION_MAX} characters</p>;
 }
 
-function Eyebrow({ n, children }: { n: string; children: React.ReactNode }) {
+function TileHeading({ id, children, hint }: { id: string; children: React.ReactNode; hint?: React.ReactNode }) {
   return (
-    <div className="flex items-baseline gap-3 border-b border-border pb-2">
-      <span className="type-eyebrow tabular">{n}</span>
-      <h2 className="type-label uppercase tracking-[0.08em]">{children}</h2>
+    <div className="space-y-1">
+      <h2 id={id} className="type-section">{children}</h2>
+      {hint && <p className="text-[14px] text-muted-foreground">{hint}</p>}
     </div>
   );
 }
@@ -97,7 +99,7 @@ export function Composer({ accounts, initial, initialError }: { accounts: Compos
   const touched = caption.length > 0 || manager.entries.length > 0 || selected.length > 0;
   const previewMedia = ready.map((e) => ({ type: e.kind, url: e.previewUrl, durationMs: e.durationMs }));
 
-  if (accounts.length === 0) return <EmptyState icon={Plug} title="No connected accounts" description="Connect an active Facebook Page, Instagram or Threads account before composing a post." action={<Button asChild variant="outline"><Link href="/dashboard/social-accounts">Go to Accounts</Link></Button>} />;
+  if (accounts.length === 0) return <EmptyState icon={PlugsConnected} tone="orange" title="No connected accounts" description="Connect an active Facebook Page, Instagram or Threads account before composing a post." action={<Button asChild variant="default"><Link href="/dashboard/social-accounts">Go to Accounts</Link></Button>} />;
 
   const toggleOverride = (p: Platform) => {
     if (openOverrides.includes(p)) {
@@ -108,16 +110,16 @@ export function Composer({ accounts, initial, initialError }: { accounts: Compos
 
   const busyAll = pending || manager.busy;
   return (
-    <form action={action} className="grid grid-cols-1 gap-x-6 gap-y-10 md:grid-cols-12">
+    <form action={action} className="grid grid-cols-1 gap-5 md:grid-cols-12">
       {initial && <input type="hidden" name="post_id" value={initial.postId} />}
       {initial && <input type="hidden" name="version" value={initial.version} />}
 
-      {/* Left column: the form. */}
-      <div className="min-w-0 space-y-10 md:col-span-7">
-        <section className="space-y-4" aria-label="Content">
-          <Eyebrow n="01">Content</Eyebrow>
+      {/* Left column: tiles for caption, media, accounts, schedule and the actions. */}
+      <div className="min-w-0 space-y-5 md:col-span-7">
+        <Tile as="section" aria-labelledby="composer-content" className="space-y-5">
+          <TileHeading id="composer-content">Caption</TileHeading>
           <div className="space-y-2">
-            <Label htmlFor="caption">Caption</Label>
+            <Label htmlFor="caption" className="sr-only">Caption</Label>
             <Textarea id="caption" name="caption" rows={6} maxLength={GENERIC_CAPTION_MAX} placeholder="What do you want to post?" value={caption} onChange={(e) => setCaption(e.target.value)} />
             <div className="space-y-0.5">
               {platforms.map((p) => <Counter key={p} platform={p} text={effectiveCaption(caption, overrides, p)} />)}
@@ -125,13 +127,16 @@ export function Composer({ accounts, initial, initialError }: { accounts: Compos
           </div>
 
           {platforms.length > 0 && (
-            <div className="space-y-3">
+            <div className="space-y-4">
               <p className="type-label">Customize per platform <span className="font-normal text-muted-foreground">(optional)</span></p>
               {platforms.map((p) => (
-                <div key={p} className="space-y-2">
-                  <Button type="button" variant="outline" size="sm" onClick={() => toggleOverride(p)}>
-                    <PlatformIcon platform={p} /> {openOverrides.includes(p) ? `Use the base caption for ${LABEL[p]}` : `Write a different caption for ${LABEL[p]}`}
-                  </Button>
+                <div key={p} className="space-y-3">
+                  <div className="flex items-center gap-3">
+                    <Switch id={`override-${p}`} checked={openOverrides.includes(p)} onCheckedChange={() => toggleOverride(p)} />
+                    <Label htmlFor={`override-${p}`} className="cursor-pointer text-[15px] font-normal">
+                      <PlatformIcon platform={p} /> {openOverrides.includes(p) ? `Using a different caption for ${LABEL[p]}` : `Write a different caption for ${LABEL[p]}`}
+                    </Label>
+                  </div>
                   {openOverrides.includes(p) && (
                     <>
                       <Textarea rows={3} maxLength={GENERIC_CAPTION_MAX} aria-label={`${LABEL[p]} caption`} value={overrides[p] ?? ""} onChange={(e) => setOverrides((o) => ({ ...o, [p]: e.target.value }))} placeholder={`${LABEL[p]} only. Leave empty to use the base caption.`} />
@@ -143,31 +148,36 @@ export function Composer({ accounts, initial, initialError }: { accounts: Compos
             </div>
           )}
           {PLATFORMS.map((p) => <input key={p} type="hidden" name={`override_${p}`} value={platforms.includes(p) && openOverrides.includes(p) ? (overrides[p] ?? "") : ""} />)}
+        </Tile>
 
+        <Tile as="section" aria-labelledby="composer-media" className="space-y-5">
+          <TileHeading id="composer-media">Media</TileHeading>
           <MediaManager manager={manager} issues={issueGroups} issuesId={mediaIssuesId} />
-        </section>
+        </Tile>
 
-        <section className="space-y-4" aria-label="Channels">
-          <Eyebrow n="02">Publish to</Eyebrow>
+        <Tile as="section" aria-labelledby="composer-channels" className="space-y-5">
+          <TileHeading id="composer-channels">Publish to</TileHeading>
           <fieldset>
             <legend className="sr-only">Accounts to publish to</legend>
-            <ul className="divide-y divide-border border-y border-border">
+            <ul className="grid gap-3 sm:grid-cols-2">
               {accounts.map((a) => (
                 <li key={a.id}>
-                  <label className="flex min-h-12 items-center gap-3 py-2 text-sm transition-colors duration-150 hover:bg-surface-2/60">
-                    <input type="checkbox" name="account_id" value={a.id} className="size-4" checked={selected.includes(a.id)} onChange={(e) => setSelected((s) => (e.target.checked ? [...s, a.id] : s.filter((x) => x !== a.id)))} />
-                    <PlatformIcon platform={a.platform} />
-                    <span className="font-medium">{a.name}</span>
-                    <span className="type-meta">{LABEL[a.platform]}</span>
+                  <label className="motion-bento flex min-h-16 items-center gap-3 rounded-md border border-input px-4 py-3 text-[15px] transition-colors hover:bg-surface-2 has-[:checked]:border-primary has-[:focus-visible]:ring-4 has-[:focus-visible]:ring-focus">
+                    <input type="checkbox" name="account_id" value={a.id} className="size-5 shrink-0" checked={selected.includes(a.id)} onChange={(e) => setSelected((s) => (e.target.checked ? [...s, a.id] : s.filter((x) => x !== a.id)))} />
+                    <PlatformIcon platform={a.platform} className="size-5" />
+                    <span className="min-w-0">
+                      <span className="block truncate font-medium">{a.name}</span>
+                      <span className="type-meta block">{LABEL[a.platform]}</span>
+                    </span>
                   </label>
                 </li>
               ))}
             </ul>
           </fieldset>
-        </section>
+        </Tile>
 
-        <section className="space-y-4" aria-label="Schedule">
-          <Eyebrow n="03">Schedule</Eyebrow>
+        <Tile as="section" aria-labelledby="composer-schedule" className="space-y-5">
+          <TileHeading id="composer-schedule">Schedule</TileHeading>
           <div className="space-y-2">
             <Label htmlFor="schedule-at">Schedule for <span className="font-normal text-muted-foreground">(optional, your local time)</span></Label>
             <Input
@@ -183,29 +193,29 @@ export function Composer({ accounts, initial, initialError }: { accounts: Compos
               }}
             />
             {scheduleIso && !pickedError && <p className="type-meta">Will publish {formatLocal(scheduleIso)}. Between 2 minutes and 60 days from now.</p>}
-            {pickedError && <p role="alert" className="text-sm text-danger">{pickedError}</p>}
+            {pickedError && <p role="alert" className="text-[14px] text-danger">{pickedError}</p>}
           </div>
-        </section>
+        </Tile>
 
-        <section className="space-y-4" aria-label="Submit">
+        <Tile as="section" aria-label="Submit" className="space-y-5">
           {touched && composerErrors.length > 0 && (
             <Notice tone="error">
               <ul className="space-y-1">{composerErrors.map((e) => <li key={e}>{e}</li>)}</ul>
             </Notice>
           )}
           {(state.error || initialError) && <Notice tone="error">{state.error ?? initialError}</Notice>}
-          <div className="flex flex-wrap gap-2 border-t border-border pt-5">
-            <Button type="submit" name="intent" value="publish" variant="accent" aria-describedby={mediaBlocking.length ? mediaIssuesId : undefined} disabled={busyAll || publishErrors.length > 0 || selected.length === 0}>{pending ? "Working…" : "Publish now"}</Button>
-            <Button type="submit" name="intent" value="schedule" aria-describedby={mediaBlocking.length ? mediaIssuesId : undefined} disabled={busyAll || publishErrors.length > 0 || selected.length === 0 || !scheduleIso || !!pickedError}>{pending ? "Working…" : initial?.scheduledAt ? "Save and keep scheduled" : "Schedule"}</Button>
-            <Button type="submit" name="intent" value="draft" variant="outline" disabled={busyAll || draftErrors.length > 0}>{pending ? "Saving…" : "Save as draft"}</Button>
+          <div className="flex flex-wrap gap-3">
+            <Button type="submit" name="intent" value="publish" variant="accent" size="lg" aria-describedby={mediaBlocking.length ? mediaIssuesId : undefined} disabled={busyAll || publishErrors.length > 0 || selected.length === 0}>{pending ? "Working…" : "Publish now"}</Button>
+            <Button type="submit" name="intent" value="schedule" variant="secondary" size="lg" aria-describedby={mediaBlocking.length ? mediaIssuesId : undefined} disabled={busyAll || publishErrors.length > 0 || selected.length === 0 || !scheduleIso || !!pickedError}>{pending ? "Working…" : initial?.scheduledAt ? "Save and keep scheduled" : "Schedule"}</Button>
+            <Button type="submit" name="intent" value="draft" variant="outline" size="lg" disabled={busyAll || draftErrors.length > 0}>{pending ? "Saving…" : "Save as draft"}</Button>
           </div>
           {initial && <p className="type-meta">{initial.scheduledAt ? "Editing a scheduled post. Save as draft unschedules it. " : "Editing a draft. "}If it was changed in another tab, or publishing already started, saving is refused so nothing is overwritten.</p>}
-        </section>
+        </Tile>
       </div>
 
-      {/* Right column: live platform previews. Step 2 builds ComposerPreview; it receives the live form state. */}
+      {/* Right column: live platform previews. */}
       <aside className="min-w-0 md:col-span-5" aria-label="Preview">
-        <div className="md:sticky md:top-8">
+        <div className="md:sticky md:top-20">
           <ComposerPreview
             caption={caption}
             overrides={overrides}

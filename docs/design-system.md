@@ -1,102 +1,88 @@
-# Design system (Swiss Minimalism x modern SaaS)
+# Design system: Bento (Apple-style)
 
-Source of truth for UI. Tokens live in `src/app/globals.css`; components in `src/components/` and `src/components/ui/`.
+Source of truth for UI (restyled from Swiss minimal on 2026-12-11, user request). Tokens live in `src/app/globals.css` (CSS variables + Tailwind 4 `@theme inline` mappings); components in `src/components/` and `src/components/ui/`. Every colour, radius and shadow comes from a token; do not write raw hex in components.
 
 ## Principles
-White surfaces, black type, grey secondary surfaces, 1px borders. No gradients, no decorative shadows, no glass, radius 4-6px. Hierarchy comes from whitespace and typography. Prefer tables and ruled lists over cards. Motion is 150ms colour/opacity transitions only, and `prefers-reduced-motion` zeroes all animation globally.
+Light grey canvas (#F5F5F7) holding large white tiles (28px radius, 32px for hero/stage tiles), no borders on tiles, barely visible shadows. Short Inter 600 headlines with -0.03em tracking, quiet grey copy, colour rationed. Tables stay (they are the right tool for posts/history) but live inside a white tile. Motion is 300ms `cubic-bezier(.28,.11,.32,1)`; `prefers-reduced-motion` zeroes all animation globally. Icons: Phosphor Regular only (`@phosphor-icons/react/dist/ssr`; `components.json` iconLibrary = phosphor). Platform brand glyphs (`platform-icon.tsx`) are monochrome SVGs, not icon-library icons.
 
 ## Tokens (light / dark)
 | Token | Light | Dark | Tailwind |
 |---|---|---|---|
-| background / surface | #FFFFFF | #0C0C0C | `bg-background`, `bg-surface` |
-| surface-2 (secondary surface) | #F4F4F4 | #181818 | `bg-surface-2` |
-| foreground (primary text) | #111111 | #F2F2F2 | `text-foreground` |
-| muted-foreground (secondary text) | #666666 | #A3A3A3 | `text-muted-foreground` |
-| border | #E5E5E5 | #2A2A2A | `border-border` |
-| input (control border) | #CFCFCF | #3A3A3A | `border-input` |
-| primary (neutral buttons) | #111111 | #F2F2F2 | `bg-primary` |
-| brand (red accent) | #E30613 | #FF3B47 | `bg-brand`, `text-brand` |
-| success | #1A7F37 | #3FB950 | `text-success` |
-| warning | #B26B00 | #D9953A | `text-warning` |
-| danger / destructive | #E30613 | #FF5C64 | `text-danger`, `text-destructive` |
-| ring (focus) | #111111 | #F2F2F2 | `ring-ring` |
+| canvas | #F5F5F7 | #000000 | `bg-canvas`, `bg-background` |
+| surface (tiles) | #FFFFFF | #1C1C1E | `bg-surface` |
+| surface-2 | #FBFBFD | #232326 | `bg-surface-2` |
+| foreground | #1D1D1F | #F5F5F7 | `text-foreground` |
+| text-muted | #6E6E73 | #A1A1A6 | `text-muted`, `text-muted-foreground` |
+| primary (button fill) | #0071E3 (hover #0077ED, on #FFF) | same | `bg-primary`, `hover:bg-primary-hover` |
+| secondary (dark pill) | #1D1D1F (on #FFF) | #F5F5F7 (on #1D1D1F) | `bg-secondary` |
+| accent (text links / ghost buttons ONLY) | #0066CC | #2997FF | `text-accent` |
+| border (row hairlines) | #E5E5EA | #38383A | `border-border` |
+| input (control border) | #D2D2D7 | #48484A | `border-input` |
+| chip | rgba(0,0,0,.06) | rgba(255,255,255,.10) | `bg-chip` |
+| focus ring | rgba(0,113,227,.24) | rgba(41,151,255,.35) | `ring-focus`, utility `focus-ring` |
+| success / warning / danger | #1D8838 / #B25000 / #D70015 | #30D158 / #FF9F0A / #FF453A | `text-success` ... |
+| danger-solid (destructive fill) | #D70015 | #D70015 | `bg-destructive` |
+| chart series | #0071E3, #1D1D1F, #86868B, #BF5AF2, #FF9F0A | blue becomes #2997FF, ink becomes #F5F5F7 | `chart-1..5` |
+| top bar glass | rgba(245,245,247,.8) | rgba(0,0,0,.72) | `bg-glass` |
+| segmented track | rgba(0,0,0,.06) | rgba(255,255,255,.10) | `bg-track` |
 
-`--radius` is 6px; `rounded-sm/md/lg` = 2/4/6px and every larger step is capped at 6px. Spacing is Tailwind's 4px scale.
+Radius: `rounded-sm` 10, `rounded-md` 14, `rounded-lg`/`rounded-tile` 28, `rounded-xl`/`rounded-stage` 32, `rounded-input` 12, `rounded-pill` 980. Shadows: `shadow-sm` 0 1px 3px .04, `shadow-md` 0 4px 20px .05, `shadow-lg` 0 18px 50px .08 (menus/dialogs), `shadow-tile` (= sm; none in dark), `shadow-tile-hover` (= md), `shadow-thumb` (segmented thumb), `shadow-object` (the sphere's only deep shadow). Spacing is Tailwind's 4px scale at about 8px rhythm; tiles pad 24/32px, grid gap 20px.
 
-Contrast notes: red on white is ~4.9:1 (AA). `warning` #B26B00 is ~4.2:1 so it is used for icon markers and borders only, never as small body text; labels stay `text-foreground`.
+### Named extras: the ONLY places they may be used
+- `--orange-text` #B64400 (dark: #FF9F0A): the sentence-case "New · ..." eyebrow (login page) and the solid `Badge variant="new"`. No caps, no tracking.
+- `--purple` #BF5AF2, `--orange` #FF9F0A, `--green` #30D158, `--pink` #FF375F: 40px feature icons (`FeatureIcon`, `EmptyState`, `StatTile`) only.
+- `--stat-gradient` (100deg #0071E3 to #BF5AF2 70% to #FF375F), utility `stat-numeral`: KPI numerals in `StatTile` only.
+- `--switch-on` #30D158 on `--switch-off` #E9E9EB: `ui/switch.tsx` only.
+- `--forecast-band` (#BF5AF2 at 14%): reserved for a chart forecast band; there is no chart yet.
+- Stage colours `--stage-1/2/3` (#3A3A3E/#1A1A1C/#000) and `--stage-blue` #2997FF: stage tiles and the sphere only. #2997FF is the blue on black.
+No other blues. #0066CC is text only.
 
-### Where red (#E30613) is allowed
-1. The single primary call to action per page: `<Button variant="accent">` (New post, Publish now).
-2. Active nav indicator (2px left bar) and active filter tab underline.
-3. Destructive actions/errors (`danger`/`destructive`, `Notice tone="error"`, failed status).
-4. The 10px square in the wordmark.
-Everything else (primary buttons, links, focus rings, headings) is black. Never use red as a large fill or background.
+## Type (utilities in globals.css)
+Inter 400/500/600/700 with Noto Sans Thai fallback (`next/font/google`, stack `Inter, Noto Sans Thai, system-ui, sans-serif`). Headings 600, -0.03em, sentence case. No uppercase tracked labels anywhere.
+| Class | Use |
+|---|---|
+| `type-display` clamp(2.5rem,6vw,4.5rem) | overview title, login headline |
+| `type-page` clamp(2rem,4vw,3rem) | page title (PageHeader) |
+| `type-section` 22px | section / tile heading |
+| `type-tile` 17px | tile labels |
+| `type-body-lg` 17px / `type-body` 15px / `type-label` 14px / `type-meta` 13px muted | copy |
+| `stat-numeral` | gradient KPI figures |
+| `tabular` | tabular-nums |
 
-## Type scale (utilities in globals.css)
-| Class | Size / weight | Use |
-|---|---|---|
-| `type-page` | 30px / 600, -0.02em | page title (PageHeader), stat figures |
-| `type-section` | 20px / 600 | section heading (Section) |
-| `type-body-lg` | 16px / 400 | long-form body |
-| `type-body` | 14px / 400 | default body (set on `body`) |
-| `type-label` | 13px / 500 | form labels, row labels |
-| `type-meta` | 12px / 400 muted | timestamps, hints, IDs |
-| `type-eyebrow` | 11px / 600, uppercase, 0.08em, muted | section eyebrows, table column heads, nav group labels |
-| `tabular` | tabular-nums | any figure or time |
+## Layout and chrome
+- Top bar (`top-bar.tsx`, `TopBar`): sticky 52px, `bg-glass` + `backdrop-blur-[20px] saturate(180%)`, hairline bottom. Wordmark left, pill segmented nav, blue "New post" pill, user menu (theme + log out). Nav collapses into a "More" menu: Overview/Posts/Calendar always visible from md, History from lg, Accounts/Activity/Settings from xl. The CTA is icon-only between md and lg.
+- Below md: compact top bar (wordmark + user menu) and `TabBar` (fixed bottom, 24px icons: Overview, Posts, New, Calendar, More; More holds History, Accounts, Activity, Settings). The tab bar is solid (translucency is for the top bar only).
+- Content `max-w-[1200px]`, 32px padding (16 on mobile), `pt-12`, bottom padding clears the tab bar. Page spacing `space-y-8/10/12`.
+- Overview bento: 4 columns, 20px gap, `auto-rows-[minmax(240px,auto)]`, `grid-flow-dense`; 2 columns at sm, 1 on mobile. First KPI is the black stage tile (2x2 at lg); other KPIs are white tiles; Upcoming and Recent attempts span 2 columns.
 
-## Layout
-Sidebar 240px (`SIDEBAR_WIDTH` = 15rem; sheet on mobile). Content: `max-w-[1200px]`, 32px padding desktop / 16px mobile, set in `dashboard/layout.tsx`. 12-col grid: `<Grid>` + `<Col span={n}>` (`src/components/grid.tsx`; 4 cols and full-width below md, 24px gutters). Inputs and buttons are 40px high (`sm` = 32px for dense table actions).
-
-## Component inventory
-- `ui/button` variants: `default` (black), `accent` (red CTA), `outline`, `secondary`, `ghost`, `destructive` (outlined red), `link`. Sizes: `default` 40, `sm` 32, `xs` 24, `lg` 44, `icon*`.
-- `ui/input`, `ui/textarea`, `ui/select` (native, 40px), `ui/label`, `ui/badge` (generic label; not for status), `ui/card` (flat bordered; use sparingly), `ui/table`, dialogs/sheet/dropdown/sidebar (shadcn, de-shadowed).
-- `PageHeader` `{ eyebrow?, title, description?, actions? }` top of every page. Actions render right on desktop.
-- `Section` `{ eyebrow?, title?, description?, actions?, id? }` titled block, 20px heading.
-- `StatusBadge` `{ status: string }` icon + text for every state (below).
-- `PlatformIcon` `{ platform, className?, title? }` and `PlatformLabel` `{ platform }` (icon + name). `PLATFORM_NAME` map. Monochrome simple-icons glyphs; decorative unless `title` is given.
-- `EmptyState` `{ icon?, title, description?, action?, className? }`.
-- `StatRow` `{ stats: { label, value, hint? }[] }` one bordered metrics strip.
-- `Notice` `{ tone: "error"|"success"|"info" }` inline feedback with icon and role alert/status.
-- `LinkTabs` `{ items: {href,label,active}[], label }` URL-driven filter tabs (red underline on active).
-- `Grid` / `Col`, `Wordmark`, `ConfirmForm`, `LocalTime`.
+## Components
+- `Tile` `{ hero?, padded?, interactive?, as?, href? }` white tile (hero = 32px). `StageTile` black radial-gradient 32px tile (`.stage-bg`). `Sphere` glossy CSS object with the deep shadow. `FeatureIcon` `{ icon, tone }` 40px Phosphor icon (`tone`: blue/purple/orange/green/pink/muted). `StatTile` `{ label, value, hint?, icon?, tone?, stage?, href?, linkLabel? }` (`src/components/tile.tsx`).
+- `SegmentedNav` `{ items: {key,label,href,active,ariaLabel?}[], label }` (links, `aria-current="page"`) for filters and month nav; `SegmentedGroup` (same look, `aria-pressed` buttons in a labelled group) for client-side view switches (composer preview). Exports `segmentTrack/segmentItem/segmentOn/segmentOff` for the top bar.
+- `ui/button` variants: `default`/`accent` (blue pill), `outline` (secondary: blue border, fills on hover), `secondary` (dark pill), `ghost`/`link` (accent text), `destructive` (danger pill). Sizes: default 44, sm 36, xs 28, lg 48, icon*. Pressed = scale .98; no hover lift.
+- `ui/input`, `textarea`, `select` (native): 50px, 12px radius, 1px `--input` border, focus = blue border + 4px ring. `ui/switch` iOS switch 51x31, 27px knob (used for the composer's per-platform caption toggle). Checkbox cards (composer accounts) may keep a 1px `--input` border.
+- `ui/badge` chips (`default`, `active` = dark pill, `new` = solid orange). `StatusBadge` (below). `Notice` `{ tone }` 14px chip-tinted block with coloured Phosphor icon (`role` alert/status). `EmptyState` `{ icon, tone, title, description, action, bare }` tile with 40px icon, headline, pill CTA (`bare` inside another tile). `PageHeader` `{ title, description, actions, size }`. `Section` `{ title, description, actions }`. `Table*` (wrapper is a white tile; `bare` when already inside one; hairline row separators; wide tables scroll inside the tile). `Grid`/`Col`, `Wordmark`, `ConfirmForm`, `LocalTime`, `PlatformIcon`/`PlatformLabel`. Dropdowns, alert dialog and toasts use md/lg radii and `shadow-lg`.
 
 ### Status badge mapping
+Pill on `bg-chip`; icon in the status colour, label in the text colour (AA). Never colour alone: every state has a distinct Phosphor shape plus text.
 | Status | Label | Icon | Tone |
 |---|---|---|---|
-| draft, pending | Draft / Pending | dashed circle | neutral |
-| scheduled | Scheduled | clock | neutral |
-| queued | Queued | dot-in-circle | warning |
-| processing (post), publishing (target) | Publishing | spinner | warning |
-| published | Published | check circle | success |
-| partially_published | Partially published | half-filled circle | warning |
-| failed | Failed | x circle | danger (red border + text) |
-| unknown (target) | Unknown | question circle | danger |
-| cancelled | Cancelled | ban | neutral |
-| success / in_progress (attempt outcome) | Succeeded / In progress | check / spinner | success / warning |
-| active / needs_reconnect / disconnected (account) | Connected / Needs reconnect / Disconnected | check / x / ban | success / danger / neutral |
-| ready / setting_up (publishing setup) | Ready / Setting up | check / spinner | success / warning |
-Unknown strings fall back to a neutral badge with the raw text. State is never conveyed by colour alone.
+| draft, pending | Draft / Pending | CircleDashed | neutral |
+| scheduled | Scheduled | Clock | neutral |
+| queued | Queued | Clock | warning |
+| processing / publishing / in_progress / setting_up | Publishing / In progress / Setting up | CircleNotch (spins) | warning |
+| published, success, active, ready | Published / Succeeded / Connected / Ready | CheckCircle | success |
+| partially_published | Partially published | CircleHalf | warning |
+| failed, needs_reconnect | Failed / Needs reconnect | XCircle | danger |
+| unknown | Unknown | Question | danger |
+| cancelled, disconnected | Cancelled / Disconnected | Prohibit | neutral |
+Unknown strings fall back to a neutral badge with the raw text.
 
-## Usage rules
-- Table vs list: tabular data with 3+ attributes per record (posts, targets, accounts, attempts) uses `ui/table` (wrap rows in `Table`; hide secondary columns with `hidden md:table-cell`; wide tables set `min-w-[...]` and scroll). Short single-line records (upcoming queue, checkbox pickers) use `divide-y divide-border border-y` lists. Avoid cards; if used, they are flat bordered rectangles.
-- One red CTA per page. Other actions are black (`default`) or `outline`.
-- Every page starts with `PageHeader`; content blocks are `Section`s; page body spacing is `space-y-8`/`space-y-10`.
-- Loading/empty/error: empty = `EmptyState`; errors and success banners = `Notice`; pending buttons show text like "Saving…" and are disabled.
-- Focus: global `:focus-visible` 2px outline; form controls and buttons use a 2px ring with offset. Do not remove outlines.
-- Clickables get `cursor-pointer` (global base rule covers buttons, links, summaries, labels, checkboxes).
-- Dark mode: toggle in the user menu; use semantic tokens only (never raw hex in components).
+## Page patterns
+Posts/History: page title, segmented filters, table tile, pagination as outline pills. Post detail: caption + media tile, targets table tile, side tiles for schedule and delete. Accounts: one tile per account with status chip and pill Reconnect/Disconnect, Publishing setup tile. Calendar: month grid in a white tile (surface-2 day cells, today = blue pill date, entries = chip pills, failed has a danger icon), agenda list below md. Composer: tiles for Caption, Media, Publish to, Schedule, actions; previews on the right (white 28px tiles). The three submit buttons (Publish now / Schedule / Save as draft) stay buttons: they are separate submit intents, so a segmented control would change behaviour. Activity: key-value tile, account health table, events list tile. Login: centred display headline, 32px sign-in tile, one black stage tile with the sphere.
 
-## Calendar grid
-`dashboard/calendar/calendar-view.tsx`. 7-column Monday-first grid built from 1px gridlines (no cards): `role=grid`, weekday heads in `type-eyebrow` on `surface-2`, adjacent-month days on `surface-2/50`, today = filled black square on the day number. Entries are compact one-line links (time, platform glyphs, title, left rule; red left rule only for failed; status also in sr-only text). Max 3 entries per day then "+N more". Below md the grid is replaced by an agenda list grouped by day with `StatusBadge`. Days are bucketed in the browser's time zone (`useSyncExternalStore`, UTC on server/hydration pass); pure helpers in `src/lib/calendar.ts`. Month nav is URL-driven (`?month=YYYY-MM`) with outline Prev / Today / Next buttons; the page CTA stays the single red "New post".
+## Dark mode
+Kept (cheap with tokens): `next-themes` toggle (Light/Dark/System) in the user menu. Dark = #000 canvas, #1C1C1E tiles, #2997FF links, primary button stays #0071E3 (white text passes AA), no tile shadow. Stage tiles are black in both modes. Light and dark are both defined in `globals.css`; do not add per-component dark overrides.
 
-## Composer previews
-`posts/composer-preview.tsx` (client, inside the composer `<form>`, buttons are `type="button"`). Platform switcher = `aria-pressed` button group (All + each selected platform; filled black when active). Each preview is a flat bordered article that sketches structure only, never platform branding: square initial avatar + account name (+N) + time, effective caption (override applied), image with platform aspect (Facebook full width, Instagram square crop, Threads compact 4:3 beside the avatar). A meter row shows characters vs limit and, for Instagram, hashtags vs 30. Exceeded = danger colour + icon + "(over the limit)" text. Limits: Threads 500 (emoji by byte size), Instagram 2200, Facebook 5000 (the app's own validation cap, stricter than Facebook's 63206). Helpers in `src/lib/preview.ts`. Empty state when no account is selected.
-
-## Media manager (composer)
-`posts/media-manager.tsx` (client, inside the composer `<form>`; every button is `type="button"`). A dashed 1px drop zone (solid foreground border while dragging files over it) holds an outline "Choose images or videos" / "Add more" button, a `n/10` counter and the format hints. Items are an ordered list (`<ol>`, 2 columns at 375px, 3 from sm): flat bordered tiles with a square thumbnail (image, or a `<video preload=metadata>` first frame), a position number top-left, a video glyph + `m:ss` bottom-right (text, not colour), a status line (spinner "Uploading video…" / "Processing…", "ready", or danger icon + message), and a footer of 32px ghost icon buttons: move earlier / later (arrow buttons, the keyboard path; drag-reorder of ready tiles is an extra), Retry (upload errors), "Pad to fit" (image ratio outside 4:5 to 1.91:1 while Instagram is selected), Remove. Failed/fix tiles get a danger border plus the icon and message. Reorder results are announced in an `aria-live` region. The form posts one hidden `media_id` per ready item in display order. Validation (`validateMediaSet`) runs on every change; issues are grouped by platform in an error `Notice` under the list (`id` referenced by `aria-describedby` on Publish/Schedule, which are disabled while issues, failed items exist; any upload in progress disables all submits; Save as draft stays available). Pure helpers: `src/lib/media/items.ts`; browser metadata readers: `src/lib/media/client-{image,video}.ts`.
-
-## Media in previews and detail
-Facebook: 1 photo full width; 2-4+ photos in a 2-column gap-0.5 grid (3 = wide first tile; 4+ = 2x2 with a `+N` overlay on the last tile); single video 16:9; photos mixed with video show the FB_MIX_MESSAGE alert instead. Instagram: 1 image square, single video as a 9:16 Reel frame (max 240px wide) with a "Published as a Reel" caption, 2+ items as a carousel. Threads: single image 4:3 / video natural, 2+ as a carousel. Carousel = one slide at a time, a `n/total` badge, prev/next outline buttons (32px, disabled at the ends), square position dots (decorative), touch swipe; `role=group aria-roledescription=carousel`. Videos always have controls, are muted and never autoplay. Post detail shows a read-only numbered thumbnail strip (`posts/[id]/media-strip.tsx`) with the video marker and length.
-
-## Key-value list
-Activity workflow status uses `<dl>` with `divide-y border-y` rows (200px label column on sm+, stacked on mobile).
+## Do / Don't
+- Do: one message per tile; short headlines; pill buttons; hairlines only between table/list rows; visible focus (2px blue edge + 4px halo); 24px tab icons, 20px button icons, 40px feature icons.
+- Don't: borders on tiles, coloured tile fills (only white/grey/black stage), shadows above 8%, tile radii under 20px, uppercase tracked labels, extra blues, emoji, glassmorphism on tiles (only the top bar), lucide or any non-Phosphor icons.

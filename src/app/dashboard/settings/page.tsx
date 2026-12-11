@@ -11,7 +11,7 @@ export default async function SettingsPage() {
 
   return (
     <div className="space-y-8">
-      <PageHeader eyebrow="System" title="Settings" description="Your account details." />
+      <PageHeader title="Settings" description="Your account details." />
       <ProfileForm email={profile?.email ?? user.email ?? ""} fullName={profile?.full_name ?? ""} />
     </div>
   );

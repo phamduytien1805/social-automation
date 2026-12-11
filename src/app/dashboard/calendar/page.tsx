@@ -1,7 +1,8 @@
 import Link from "next/link";
-import { ChevronLeft, ChevronRight, Plus } from "lucide-react";
+import { CaretLeft, CaretRight, Plus } from "@phosphor-icons/react/dist/ssr";
 import { Notice } from "@/components/notice";
 import { PageHeader } from "@/components/page-header";
+import { SegmentedNav } from "@/components/segmented-control";
 import { Button } from "@/components/ui/button";
 import { monthParam, monthQueryRange, parseMonth, shiftMonth } from "@/lib/calendar";
 import { snippet } from "@/lib/posts/format";
@@ -44,22 +45,24 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ m
   const isCurrent = monthParam(month) === monthParam(current);
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-8">
       <PageHeader
-        eyebrow="Content"
         title="Calendar"
         description="Scheduled, published and failed posts by day."
         actions={<Button asChild variant="accent"><Link href="/dashboard/posts/new"><Plus /> New post</Link></Button>}
       />
       {error && <Notice tone="error">Could not load posts for this month. Try again.</Notice>}
-      <nav aria-label="Month" className="flex flex-wrap items-center justify-between gap-3">
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <h2 className="type-section" aria-live="polite">{MONTH_NAMES[month.month - 1]} {month.year}</h2>
-        <div className="flex items-center gap-2">
-          <Button asChild variant="outline" size="sm"><Link href={href(prev)} aria-label="Previous month"><ChevronLeft /> Prev</Link></Button>
-          <Button asChild variant="outline" size="sm"><Link href="/dashboard/calendar" aria-current={isCurrent ? "date" : undefined}>Today</Link></Button>
-          <Button asChild variant="outline" size="sm"><Link href={href(next)} aria-label="Next month">Next <ChevronRight /></Link></Button>
-        </div>
-      </nav>
+        <SegmentedNav
+          label="Month"
+          items={[
+            { key: "prev", href: href(prev), label: <><CaretLeft aria-hidden className="size-4" /> Prev</>, ariaLabel: "Previous month", active: false },
+            { key: "today", href: "/dashboard/calendar", label: "Today", active: isCurrent },
+            { key: "next", href: href(next), label: <>Next <CaretRight aria-hidden className="size-4" /></>, ariaLabel: "Next month", active: false },
+          ]}
+        />
+      </div>
       <CalendarView month={month} entries={entries} todayIso={now.toISOString()} />
     </div>
   );

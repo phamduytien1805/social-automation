@@ -1,10 +1,12 @@
 "use client";
 
 import { useState } from "react";
-import { ChevronLeft, ChevronRight, CircleAlert, Eye, Video } from "lucide-react";
+import { CaretLeft, CaretRight, Eye, VideoCamera, WarningCircle } from "@phosphor-icons/react/dist/ssr";
 import { EmptyState } from "@/components/empty-state";
 import { LocalTime } from "@/components/local-time";
 import { PLATFORM_NAME, PlatformIcon } from "@/components/platform-icon";
+import { SegmentedGroup } from "@/components/segmented-control";
+import { Tile } from "@/components/tile";
 import { formatDuration, facebookGrid } from "@/lib/media/items";
 import { charStat, hashtagStat } from "@/lib/preview";
 import { FB_MIX_MESSAGE, facebookMixViolation } from "@/lib/validation/media-set";
@@ -33,8 +35,8 @@ export interface ComposerPreviewProps {
 
 function Meter({ label, count, limit, over }: { label: string; count: number; limit: number; over: boolean }) {
   return (
-    <p className={cn("tabular flex items-center gap-1.5 text-xs", over ? "font-medium text-danger" : "text-muted-foreground")}>
-      {over && <CircleAlert aria-hidden className="size-3.5" />}
+    <p className={cn("tabular flex items-center gap-1.5 text-[13px]", over ? "font-medium text-danger" : "text-muted-foreground")}>
+      {over && <WarningCircle aria-hidden className="size-4" />}
       <span>{label} {count.toLocaleString("en-US")} / {limit.toLocaleString("en-US")}</span>
       {over && <span>(over the limit)</span>}
     </p>
@@ -43,12 +45,12 @@ function Meter({ label, count, limit, over }: { label: string; count: number; li
 
 function Clip({ m, className }: { m: PreviewMedia; className?: string }) {
   // Muted, user-controlled, never autoplays.
-  return <video src={m.url} controls muted playsInline preload="metadata" aria-label="Video preview" className={cn("border border-border bg-surface-2", className)} />;
+  return <video src={m.url} controls muted playsInline preload="metadata" aria-label="Video preview" className={cn("rounded-md bg-surface-2", className)} />;
 }
 
 function Photo({ m, className }: { m: PreviewMedia; className?: string }) {
   // eslint-disable-next-line @next/next/no-img-element
-  return <img src={m.url} alt="Attached image preview" className={cn("border border-border bg-surface-2 object-cover", className)} />;
+  return <img src={m.url} alt="Attached image preview" className={cn("rounded-md bg-surface-2 object-cover", className)} />;
 }
 
 /** Stepper carousel (Instagram / Threads): one slide at a time, prev/next buttons, "n/total" position, swipe on touch. */
@@ -71,14 +73,14 @@ function Carousel({ media, slideClass }: { media: PreviewMedia[]; slideClass: st
         <div aria-roledescription="slide" aria-label={`${i + 1} of ${media.length}`}>
           {m.type === "video" ? <Clip key={i} m={m} className={slideClass} /> : <Photo m={m} className={slideClass} />}
         </div>
-        <span className="tabular absolute top-2 right-2 border border-border bg-background px-1.5 text-xs font-medium">{i + 1}/{media.length}</span>
+        <span className="tabular absolute top-2 right-2 rounded-pill bg-surface px-2 text-xs font-medium shadow-thumb">{i + 1}/{media.length}</span>
       </div>
       <div className="flex items-center justify-between gap-2">
-        <button type="button" aria-label="Previous item" disabled={i === 0} onClick={() => go(-1)} className="flex size-8 items-center justify-center rounded-sm border border-input transition-colors duration-150 hover:bg-surface-2 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:outline-none disabled:opacity-40"><ChevronLeft aria-hidden className="size-4" /></button>
+        <button type="button" aria-label="Previous item" disabled={i === 0} onClick={() => go(-1)} className="focus-ring motion-bento flex size-9 items-center justify-center rounded-full bg-chip transition-colors outline-none hover:bg-chip-strong disabled:opacity-40"><CaretLeft aria-hidden className="size-5" /></button>
         <div aria-hidden className="flex items-center gap-1.5">
-          {media.map((_, k) => <span key={k} className={cn("size-1.5 border border-foreground", k === i && "bg-foreground")} />)}
+          {media.map((_, k) => <span key={k} className={cn("size-1.5 rounded-full bg-chip-strong", k === i && "bg-foreground")} />)}
         </div>
-        <button type="button" aria-label="Next item" disabled={i === media.length - 1} onClick={() => go(1)} className="flex size-8 items-center justify-center rounded-sm border border-input transition-colors duration-150 hover:bg-surface-2 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:outline-none disabled:opacity-40"><ChevronRight aria-hidden className="size-4" /></button>
+        <button type="button" aria-label="Next item" disabled={i === media.length - 1} onClick={() => go(1)} className="focus-ring motion-bento flex size-9 items-center justify-center rounded-full bg-chip transition-colors outline-none hover:bg-chip-strong disabled:opacity-40"><CaretRight aria-hidden className="size-5" /></button>
       </div>
     </div>
   );
@@ -103,16 +105,16 @@ function MediaBlock({ platform, media }: { platform: Platform; media: PreviewMed
   if (media.length === 0) return null;
   const single = media.length === 1 ? media[0] : null;
   if (platform === "facebook") {
-    if (facebookMixViolation(media)) return <p role="alert" className="flex items-center gap-1.5 border border-danger p-3 text-xs font-medium text-danger"><CircleAlert aria-hidden className="size-3.5 shrink-0" /> {FB_MIX_MESSAGE}</p>;
-    if (single?.type === "video") return <Clip m={single} className="aspect-video w-full rounded-sm" />;
-    if (single) return <Photo m={single} className="max-h-80 w-full rounded-sm" />;
+    if (facebookMixViolation(media)) return <p role="alert" className="flex items-center gap-1.5 rounded-md bg-chip p-3 text-[13px] font-medium text-danger"><WarningCircle aria-hidden className="size-4 shrink-0" /> {FB_MIX_MESSAGE}</p>;
+    if (single?.type === "video") return <Clip m={single} className="aspect-video w-full" />;
+    if (single) return <Photo m={single} className="max-h-80 w-full" />;
     return <PhotoGrid media={media} />;
   }
   if (platform === "instagram") {
     if (single?.type === "video") return (
       <div className="space-y-1">
         <Clip m={single} className="mx-auto aspect-[9/16] max-h-[26rem] w-full max-w-60 object-cover" />
-        <p className="type-meta flex items-center justify-center gap-1"><Video aria-hidden className="size-3" /> Published as a Reel{single.durationMs ? ` · ${formatDuration(single.durationMs)}` : ""}</p>
+        <p className="type-meta flex items-center justify-center gap-1"><VideoCamera aria-hidden className="size-4" /> Published as a Reel{single.durationMs ? ` · ${formatDuration(single.durationMs)}` : ""}</p>
       </div>
     );
     if (single) return <Photo m={single} className="aspect-square w-full" />;
@@ -134,18 +136,18 @@ function PlatformPreview({ platform, caption, accounts, media, scheduledAtIso }:
 
   const header = (
     <div className="flex items-center gap-2.5">
-      <span aria-hidden className="flex size-8 shrink-0 items-center justify-center border border-border bg-surface-2 text-[13px] font-semibold">{name.charAt(0).toUpperCase()}</span>
+      <span aria-hidden className="flex size-9 shrink-0 items-center justify-center rounded-full bg-chip text-[13px] font-semibold">{name.charAt(0).toUpperCase()}</span>
       <div className="min-w-0">
         <p className="truncate text-[13px] font-semibold">{name}{extra}</p>
         <p className="type-meta">{scheduledAtIso ? <LocalTime iso={scheduledAtIso} prefix="Scheduled " /> : "Now"}</p>
       </div>
     </div>
   );
-  const text = caption ? <p className="text-sm break-words whitespace-pre-wrap">{caption}</p> : <p className="text-sm text-muted-foreground">(no caption)</p>;
+  const text = caption ? <p className="text-[15px] break-words whitespace-pre-wrap">{caption}</p> : <p className="text-[15px] text-muted-foreground">(no caption)</p>;
 
   return (
-    <article aria-label={`${PLATFORM_NAME[platform]} preview`} className="space-y-3 border border-border p-4">
-      <p className="type-eyebrow flex items-center gap-2"><PlatformIcon platform={platform} /> {PLATFORM_NAME[platform]}</p>
+    <Tile as="article" aria-label={`${PLATFORM_NAME[platform]} preview`} className="space-y-4 p-5 md:p-6">
+      <p className="type-label flex items-center gap-2 text-muted-foreground"><PlatformIcon platform={platform} /> {PLATFORM_NAME[platform]}</p>
       {platform === "facebook" && (
         <div className="space-y-3">
           {header}
@@ -156,7 +158,7 @@ function PlatformPreview({ platform, caption, accounts, media, scheduledAtIso }:
       {platform === "instagram" && (
         <div className="space-y-3">
           {header}
-          {media.length ? <MediaBlock platform="instagram" media={media} /> : <div className="flex aspect-square w-full items-center justify-center border border-dashed border-input text-xs text-muted-foreground">Instagram needs an image or video</div>}
+          {media.length ? <MediaBlock platform="instagram" media={media} /> : <div className="flex aspect-square w-full items-center justify-center rounded-md bg-chip text-[13px] text-muted-foreground">Instagram needs an image or video</div>}
           {media.some((m) => m.type === "image") && <p className="type-meta">Images are shown cropped to a square; feeds also accept 4:5.</p>}
           <div className="space-y-1">
             <p className="text-[13px] font-semibold">{name}{extra}</p>
@@ -166,7 +168,7 @@ function PlatformPreview({ platform, caption, accounts, media, scheduledAtIso }:
       )}
       {platform === "threads" && (
         <div className="flex gap-3">
-          <span aria-hidden className="flex size-8 shrink-0 items-center justify-center border border-border bg-surface-2 text-[13px] font-semibold">{name.charAt(0).toUpperCase()}</span>
+          <span aria-hidden className="flex size-9 shrink-0 items-center justify-center rounded-full bg-chip text-[13px] font-semibold">{name.charAt(0).toUpperCase()}</span>
           <div className="min-w-0 flex-1 space-y-2">
             <p className="truncate text-[13px] font-semibold">{name}{extra} <span className="type-meta font-normal">{scheduledAtIso ? <LocalTime iso={scheduledAtIso} /> : "now"}</span></p>
             {text}
@@ -174,12 +176,12 @@ function PlatformPreview({ platform, caption, accounts, media, scheduledAtIso }:
           </div>
         </div>
       )}
-      <div className="flex flex-wrap gap-x-4 gap-y-1 border-t border-border pt-2">
+      <div className="flex flex-wrap gap-x-4 gap-y-1 border-t border-border pt-3">
         <Meter label="Characters" {...chars} />
         {tags && <Meter label="Hashtags" {...tags} />}
-        {igNoImage && <p className="flex items-center gap-1.5 text-xs font-medium text-danger"><CircleAlert aria-hidden className="size-3.5" /> Image or video required</p>}
+        {igNoImage && <p className="flex items-center gap-1.5 text-[13px] font-medium text-danger"><WarningCircle aria-hidden className="size-4" /> Image or video required</p>}
       </div>
-    </article>
+    </Tile>
   );
 }
 
@@ -192,29 +194,14 @@ export function ComposerPreview({ caption, overrides, platforms, accounts, media
 
   return (
     <div className="space-y-4">
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border pb-2">
-        <span className="type-eyebrow">Preview</span>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <h2 className="type-section">Preview</h2>
         {platforms.length > 1 && (
-          <div role="group" aria-label="Preview platform" className="flex gap-1">
-            {tabs.map((t) => (
-              <button
-                key={t.id}
-                type="button"
-                aria-pressed={active === t.id}
-                onClick={() => setView(t.id)}
-                className={cn(
-                  "h-8 rounded-sm border px-2.5 text-xs font-medium transition-colors duration-150 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:outline-none",
-                  active === t.id ? "border-foreground bg-foreground text-background" : "border-input hover:bg-surface-2",
-                )}
-              >
-                {t.label}
-              </button>
-            ))}
-          </div>
+          <SegmentedGroup label="Preview platform" items={tabs.map((t) => ({ key: t.id, label: t.label, active: active === t.id, onSelect: () => setView(t.id) }))} />
         )}
       </div>
       {platforms.length === 0 ? (
-        <EmptyState icon={Eye} title="Nothing to preview" description="Select an account to see how the post will look." className="border-y-0 py-4" />
+        <EmptyState icon={Eye} tone="purple" title="Nothing to preview" description="Select an account to see how the post will look." />
       ) : (
         <div className="space-y-4">
           {shown.map((p) => (
