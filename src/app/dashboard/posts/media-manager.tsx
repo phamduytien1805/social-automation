@@ -9,7 +9,7 @@ import { readVideoMeta } from "@/lib/media/client-video";
 import { detectKind, formatDuration, moveItem, moveItemTo, remainingSlots, videoExtFor } from "@/lib/media/items";
 import { createClient } from "@/lib/supabase/client";
 import { cn } from "@/lib/utils";
-import { MAX_VIDEO_BYTES, type MediaKind } from "@/lib/validation/media";
+import { checkInstagramAspect, MAX_VIDEO_BYTES, type MediaKind } from "@/lib/validation/media";
 import { MEDIA_LIMITS, type MediaSetItem } from "@/lib/validation/media-set";
 
 export interface MediaEntry {
@@ -40,6 +40,10 @@ export interface InitialMedia {
 
 let seq = 0;
 const newKey = () => `m${++seq}`;
+
+/** A ready image whose ratio Instagram rejects: offer "Pad to fit" (re-processes the original with white padding). */
+export const needsIgPad = (e: MediaEntry) =>
+  e.kind === "image" && e.status === "ready" && e.width != null && e.height != null && checkInstagramAspect(e.width, e.height) !== null;
 
 export const readyEntries = (e: MediaEntry[]) => e.filter((x) => x.status === "ready" && x.mediaId);
 export const toSetItems = (e: MediaEntry[]): MediaSetItem[] => readyEntries(e).map((x) => ({ type: x.kind, width: x.width, height: x.height, durationMs: x.durationMs }));
@@ -75,6 +79,8 @@ export function useMediaEntries(initial: InitialMedia[] | undefined, igSelected:
 
   const process = useCallback(
     async (key: string, file: File, kind: MediaKind, pad: boolean) => {
+      const before = entriesRef.current.find((x) => x.key === key);
+      const replaces = before?.mediaId ? { id: before.mediaId, attached: before.attached } : null;
       patch(key, { status: "uploading", error: undefined });
       let url = "";
       try {
@@ -102,7 +108,11 @@ export function useMediaEntries(initial: InitialMedia[] | undefined, igSelected:
           await fetch(`/api/media/${id}`, { method: "DELETE" }).catch(() => undefined);
           return;
         }
-        patch(key, { status: "ready", mediaId: id, file: undefined });
+        // Keep the original file so the image can still be padded later (e.g. Instagram selected after upload).
+        patch(key, { status: "ready", mediaId: id, attached: false });
+        // Re-processed (padded) image replaced an earlier upload: delete the old unattached object; an attached one
+        // is simply no longer listed and the server removes it on save.
+        if (replaces && replaces.id !== id && !replaces.attached) void fetch(`/api/media/${replaces.id}`, { method: "DELETE" }).catch(() => undefined);
       } catch (e) {
         if (!removed.current.has(key)) patch(key, { status: "error", error: e instanceof Error ? e.message : "Could not process the file", previewUrl: url });
       }
@@ -136,6 +146,31 @@ export function useMediaEntries(initial: InitialMedia[] | undefined, igSelected:
     if (e?.file) void process(key, e.file, e.kind, pad);
   };
 
+  /** Pad a ready image to an Instagram ratio. Uses the original file, or re-downloads an already attached image. */
+  const padToFit = useCallback(
+    async (key: string) => {
+      const e = entriesRef.current.find((x) => x.key === key);
+      if (!e || e.kind !== "image") return;
+      let file = e.file;
+      if (!file) {
+        try {
+          const res = await fetch(e.previewUrl);
+          if (!res.ok) throw new Error();
+          file = new File([await res.blob()], "image.jpg", { type: "image/jpeg" });
+        } catch {
+          patch(key, { status: "error", error: "Could not load this image to pad it. Remove it and add it again." });
+          return;
+        }
+        patch(key, { file });
+      }
+      await process(key, file, "image", true);
+    },
+    [patch, process],
+  );
+  const padAll = () => {
+    for (const e of entriesRef.current) if (needsIgPad(e)) void padToFit(e.key);
+  };
+
   const remove = (key: string) => {
     const e = entriesRef.current.find((x) => x.key === key);
     if (!e) return;
@@ -154,7 +189,7 @@ export function useMediaEntries(initial: InitialMedia[] | undefined, igSelected:
     });
 
   const busy = entries.some((e) => e.status === "uploading");
-  return { entries, notice, addFiles, retry, remove, move, moveTo, busy };
+  return { entries, notice, addFiles, retry, padToFit, padAll, remove, move, moveTo, busy, igSelected };
 }
 
 function Thumb({ e }: { e: MediaEntry }) {
@@ -174,7 +209,8 @@ interface Props {
 }
 
 export function MediaManager({ manager, issues, issuesId }: Props) {
-  const { entries, notice, addFiles, retry, remove, move, moveTo } = manager;
+  const { entries, notice, addFiles, retry, padToFit, padAll, remove, move, moveTo, igSelected } = manager;
+  const padCount = igSelected ? entries.filter(needsIgPad).length : 0;
   const inputId = useId();
   const fileRef = useRef<HTMLInputElement>(null);
   const [over, setOver] = useState(false);
@@ -251,6 +287,7 @@ export function MediaManager({ manager, issues, issuesId }: Props) {
                   <Button type="button" variant="ghost" size="icon-sm" aria-label={`Move item ${i + 1} later`} disabled={i === count - 1} onClick={() => moveBtn(e.key, i, 1)}><ArrowRight /></Button>
                   {e.status === "error" && e.file && <Button type="button" variant="outline" size="sm" onClick={() => retry(e.key)}><RotateCw /> Retry</Button>}
                   {e.status === "fix" && <Button type="button" variant="outline" size="sm" onClick={() => retry(e.key, true)}>Pad to fit</Button>}
+                  {igSelected && needsIgPad(e) && <Button type="button" variant="outline" size="sm" onClick={() => void padToFit(e.key)}>Pad to fit</Button>}
                   <Button type="button" variant="ghost" size="icon-sm" className="ml-auto" aria-label={`Remove item ${i + 1}`} onClick={() => remove(e.key)}><X /></Button>
                 </div>
               </li>
@@ -273,6 +310,11 @@ export function MediaManager({ manager, issues, issuesId }: Props) {
                 </li>
               ))}
             </ul>
+            {padCount > 0 && (
+              <Button type="button" variant="outline" size="sm" className="mt-2" onClick={padAll}>
+                Pad {padCount === 1 ? "image" : `all ${padCount} images`} to fit Instagram
+              </Button>
+            )}
           </Notice>
         )}
       </div>
