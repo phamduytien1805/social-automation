@@ -15,7 +15,7 @@
 | Phase | Status |
 |---|---|
 | 1. Foundation | done (unverified: real Facebook login, hosted Supabase, n8n stack not deployed; see Phase 1 section) |
-| 2. Walking skeleton (FB text via hand-built workflow) | in progress |
+| 2. Walking skeleton (FB text via hand-built workflow) | done (pending e2e: no real Facebook/n8n round trip yet; see Phase 2 section) |
 | 3. Provisioning (reconcile) | not started |
 | 4. Instagram + Threads | not started |
 | 5. Composer + media + Publish Now | not started |
@@ -125,3 +125,52 @@ Start: `pnpm supabase start -x logflare,vector,edge-runtime,imgproxy,studio,supa
 
 ### Phase 1 commits
 scaffold; db schema/RLS/storage; app (env, supabase, auth, crypto, unit tests); shadcn UI + RLS tests; n8n infra; docs.
+
+
+---
+
+## Phase 2 (Walking skeleton: FB Page text post via n8n): done (pending e2e)
+
+### Built
+- **Env**: `META_CONNECT_CONFIG_ID`, `META_GRAPH_VERSION` (default `v25.0`), `N8N_BASIC_AUTH_USER/PASSWORD` (all optional in the schema; services throw clear errors when missing).
+- **Migrations** `20261211000001_phase2.sql` (`social_connect_sessions`: RLS on, no policies, no grants; RPC `claim_dispatch(p_user_id, p_dispatch_id)`, security definer, service role only, atomic `queued -> publishing`, returns target_id/post_id/platform/social_account_id/platform_account_id/caption/attempt_count) and `20261211000002_n8n_webhook_credential_kind.sql` (adds kind `webhook` to `n8n_credentials`, one per user). Types regenerated.
+- **n8n client** `src/services/n8n/n8n-client.ts` (pure factory; Zod; basic auth + API key; no secrets in errors): create httpHeaderAuth credential, delete credential (404 = ok), get workflow. `get-client.ts` wires env.
+- **Facebook connect** (`src/services/meta/{graph,graph.server,oauth-state}.ts`, `src/app/api/social/facebook/{connect,callback}`): CSRF state in httpOnly/Lax/10 min cookie `<userId>.<state>` scoped to `/api/social/facebook`; dialog with `config_id` (or `scope` fallback) + `response_type=code`; code -> user token -> long-lived (`fb_exchange_token`) -> `/me/accounts?fields=id,name,access_token,tasks,instagram_business_account` (follows paging) -> encrypted payload in `social_connect_sessions` (15 min, AAD-bound to the session id) -> `/dashboard/social-accounts/connect/facebook?session=`. Selection page + server actions upsert `social_accounts` (+ encrypted page token in `social_account_secrets`, AAD `social-account:<id>`), delete the session. Instagram business account ids are only stored in `social_accounts.metadata` / the session (not connected). Disconnect = `disconnected`, secret deleted, n8n credential deleted (failure only produces a warning).
+- **Internal API**: `GET /api/internal/jobs/[dispatchId]` (claim), `POST /api/internal/results`; auth = `Authorization: Bearer <callback secret>` -> sha256 -> `n8n_workflow_secrets` (user id never taken from the body). Results update only the caller's `publishing` targets, insert `publish_attempts`, call `recompute_post_status`; Graph code 190 -> account `needs_reconnect`. `src/services/publishing/{dispatch,claim,results,error,internal-auth,auth-header}.ts`. Dispatch POSTs `N8N_BASE_URL/webhook/<path>` with `Authorization: Bearer <webhook secret>`, body `{dispatch_id}`, 10 s timeout; no workflow or webhook failure => still-queued targets become `failed` with a clear error ("Workflow not provisioned..." / "Dispatch to n8n failed: ...").
+- **Register script** `scripts/n8n-register-user.ts` (`pnpm n8n:register`, uses `tsx`, added as devDependency). Idempotent: keeps webhook path and secrets, replaces per-Page credentials every run (create new -> switch DB row -> delete old), `--rotate` regenerates secrets; prints only credential ids/names, webhook path and wiring steps. Webhook secret stored encrypted (AAD `webhook-secret:<uid>`), callback secret as sha256 hash + encrypted copy (AAD `callback-secret:<uid>`). Credential value format: header `Authorization`, value `Bearer <secret|page token>`.
+- **Template** `n8n/templates/phase2-facebook-text.json` + `n8n/templates/README.md`: Webhook(headerAuth, onReceived) -> Load job -> Split Targets -> Is this Page? -> Post to Page (HTTP POST `/{page}/feed`, `neverError` so Graph's error body is passed on, onError continue) -> Report result; false branch -> Report no credential. One Page per workflow copy.
+- **UI**: Social Accounts cards + Connect/Reconnect/Disconnect; Posts page: Quick text post card + recent posts with per-target status/error/link. Added shadcn `badge`, `textarea`.
+- **Tests**: unit `tests/unit/phase2.test.ts` (state/CSRF, dialog URL, bearer parsing, Zod schemas, Graph error mapping, mocked Graph and n8n clients, env). Integration `tests/integration/phase2.test.ts` (`pnpm test:integration`, also in CI): callback auth, concurrent double claim -> one winner and a repeat returns empty, tenant isolation (B cannot claim/report A's targets), results -> partial_published + attempts + needs_reconnect + replay ignored, dispatch (fake fetch, failure, unprovisioned), connect sessions encryption/owner/expiry/RLS, connect/reconnect/disconnect incl. n8n credential delete, and the register script run as a real subprocess against a fake n8n HTTP server (idempotency, `--rotate`, no secrets in output).
+
+### Verified (2026-12-11, Node 22, local Supabase up)
+| Command | Result |
+|---|---|
+| `pnpm typecheck` | pass |
+| `pnpm lint` | pass |
+| `pnpm test` | pass, 28 unit tests |
+| `pnpm test:rls` | pass, 19 tests |
+| `pnpm test:integration` | pass, 9 tests |
+| `pnpm build` | pass |
+
+Meta docs checked via WebFetch: Graph versions page lists v26.0 (2026-07-29) as latest and v25.0 supported until 2028-02 (another docs page already shows v27.0 in examples); I defaulted to v25.0, overridable with `META_GRAPH_VERSION`. Confirmed: dialog `https://www.facebook.com/{ver}/dialog/oauth` (client_id, redirect_uri, state, response_type=code|token); `GET graph.facebook.com/{ver}/oauth/access_token` for the code exchange; `POST /{page-id}/feed` with `message` returns `{id}` and needs pages_manage_posts (+ pages_read_engagement); permalink = `https://www.facebook.com/<post id>`. `config_id` for Login for Business is documented as an optional dialog parameter and a user-token configuration returns a user access token; the `fb_exchange_token` exchange and `/me/accounts` fields were NOT retrievable from the fetched pages and are used from prior knowledge of the Graph API.
+
+### Not verified
+- Any real Facebook round trip (config_id dialog, long-lived exchange, `/me/accounts` with real tokens), real n8n API (credential create/delete response shape was written from the n8n public API as known; `N8N_BASIC_AUTH_*` were not set so no read-only calls were made), the imported template in a real n8n 1.123 (node parameter shapes written from knowledge, never imported), a real post. The Next.js route/page flow was only compiled (build) and unit/integration tested at the handler level, not clicked in a browser.
+- `response_type=code` together with `config_id` for a user-token configuration is assumed to work (default for the dialog is `code`).
+
+### Deviations
+- `n8n_credentials.kind` gained `webhook` (second migration) so the webhook credential is recorded too.
+- Webhook/callback secrets use per-user AAD strings in the encryption; the register script and backend must agree (`webhook-secret:<uid>`, `callback-secret:<uid>`, `social-account:<id>`).
+- Re-running the register script always replaces per-Page credentials (n8n API has no credential update), so credentials must be re-selected in the node afterwards.
+- Template supports one Page per workflow copy (Phase 3 renders branches per account). A target for another Page is reported failed by the "Report no credential" node.
+- Brand icons are not in lucide-react 1.x; Social Accounts uses generic icons.
+- Posts are created through the admin client after checking the user's own active accounts (RLS forbids users writing `queued` targets).
+
+### User steps for the first real end-to-end test on Vercel
+1. Meta app (Page+Instagram app, Development mode): Facebook Login for Business > Configurations > create one with user access token and permissions pages_show_list, pages_read_engagement, pages_manage_posts, business_management, instagram_basic, instagram_content_publish. Copy its id. Add `https://<vercel-domain>/api/social/facebook/callback` (and `http://127.0.0.1:3001/api/social/facebook/callback` for local) to Valid OAuth Redirect URIs. The Facebook user must be an app Tester/admin and an admin of the Page.
+2. Vercel env (Production): `META_APP_ID`, `META_APP_SECRET`, `META_CONNECT_CONFIG_ID`, optionally `META_GRAPH_VERSION`, `N8N_BASE_URL`, `N8N_API_KEY`, `N8N_BASIC_AUTH_USER`, `N8N_BASIC_AUTH_PASSWORD`; `APP_BASE_URL` = the Vercel origin. Push `main` so the db-migrate workflow applies both new migrations to hosted Supabase; redeploy.
+3. In the deployed app: Social Accounts > Connect Facebook Pages > pick the Page(s).
+4. In n8n create an empty workflow and note its id; import `n8n/templates/phase2-facebook-text.json` into it.
+5. From your machine, against HOSTED Supabase with the same TOKEN_ENCRYPTION_KEY as Vercel: `NEXT_PUBLIC_SUPABASE_URL=<hosted url> SUPABASE_SERVICE_ROLE_KEY=<hosted service role> TOKEN_ENCRYPTION_KEY=<same as Vercel> TOKEN_ENCRYPTION_KEY_VERSION=1 pnpm n8n:register -- --email <your login email> --workflow-id <id>` (`.env.local` must have N8N_*; BASIC_AUTH too).
+6. Wire the workflow as printed / per `n8n/templates/README.md` (webhook path + webhook credential, callback credential and your app origin in the three app HTTP nodes, Page id in "Is this Page?", Page credential in "Post to Page"), save, activate.
+7. Posts > Quick text post > Publish now. Expect target `publishing` -> `published` with a View link. If it fails: check n8n executions, the target's error text, and Vercel logs.

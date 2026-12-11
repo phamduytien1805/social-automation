@@ -8,8 +8,10 @@
     "start": "next start -p 3001",
     "lint": "eslint",
     "typecheck": "next typegen && tsc --noEmit",
-    "test": "vitest run --exclude 'tests/rls/**'",
+    "test": "vitest run --exclude 'tests/rls/**' --exclude 'tests/integration/**'",
+    "test:integration": "vitest run tests/integration",
     "test:rls": "vitest run tests/rls",
+    "n8n:register": "tsx scripts/n8n-register-user.ts",
     "db:types": "supabase gen types typescript --local > src/types/database.ts"
   },
   "dependencies": {

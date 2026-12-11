@@ -48,7 +48,23 @@ Meta app setup for Facebook login:
 | `pnpm typecheck` | `next typegen` + `tsc --noEmit` |
 | `pnpm lint` | ESLint |
 | `pnpm test` | Unit tests (crypto, env, validation); no services needed |
+| `pnpm test:integration` | Phase 2 integration tests (claim/results/tenant checks, connect sessions, register script against a fake n8n) on the local Supabase stack |
+| `pnpm n8n:register -- --email <e> --workflow-id <id> [--rotate]` | Operator script: per-user n8n wiring (see below) |
 | `pnpm test:rls` | RLS integration tests against the local Supabase stack (skips with a message if it is not running) |
+
+## Facebook Pages + n8n (Phase 2)
+Extra env (see `.env.example`): `META_APP_ID/SECRET` (the Page+Instagram app, NOT the login app), `META_CONNECT_CONFIG_ID`
+(Facebook Login for Business configuration: user access token with pages_show_list, pages_read_engagement,
+pages_manage_posts, business_management, instagram_basic, instagram_content_publish; unset = plain `scope` fallback),
+`META_GRAPH_VERSION` (default `v25.0`), `N8N_BASE_URL`, `N8N_API_KEY`, `N8N_BASIC_AUTH_USER/PASSWORD` (Caddy basic auth).
+Add `<APP_BASE_URL>/api/social/facebook/callback` to the Meta app's Valid OAuth Redirect URIs.
+
+`pnpm n8n:register -- --email <user> --workflow-id <n8n workflow id>` (operator, Phase 2 manual wiring; Phase 3 automates it)
+generates the per-user webhook/callback secrets, creates the n8n credentials and prints the webhook path and wiring steps.
+**It targets whatever Supabase `.env.local` or the process env points at.** For the Vercel end-to-end test run it against
+HOSTED Supabase with the same `TOKEN_ENCRYPTION_KEY` as Vercel, e.g.
+`NEXT_PUBLIC_SUPABASE_URL=https://<ref>.supabase.co SUPABASE_SERVICE_ROLE_KEY=... TOKEN_ENCRYPTION_KEY=... pnpm n8n:register -- --email you@x.com --workflow-id <id>`.
+Workflow template and import steps: `n8n/templates/README.md`.
 
 ## Layout
 - `supabase/migrations/` schema, RLS + grants, storage bucket (architecture.md §3)

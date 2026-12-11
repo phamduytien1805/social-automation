@@ -54,5 +54,6 @@ jobs:
         run: |
           curl -sf http://127.0.0.1:54321/auth/v1/health -H "apikey: $(pnpm -s supabase status -o json | jq -r .ANON_KEY)" > /dev/null
           pnpm test:rls
+          pnpm test:integration
       - if: always()
         run: pnpm supabase stop --no-backup
