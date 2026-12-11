@@ -14,10 +14,10 @@
 ## Phase status
 | Phase | Status |
 |---|---|
-| 1. Foundation | done (unverified: real Facebook login, hosted Supabase, n8n stack not deployed; see Phase 1 section) |
+| 1. Foundation | done (Facebook login, hosted Supabase and n8n all verified in production) |
 | 2. Walking skeleton (FB text) | done (verified in production 2026-12-11) |
 | 3. Provisioning (reconcile) | done (verified in production 2026-12-11) |
-| 4. Instagram + Threads | not started |
+| 4. Media upload + Instagram (then Threads) | in progress |
 | 5. Composer + media + Publish Now | not started |
 | 6. Scheduling | not started |
 | 7. Hardening | not started |
