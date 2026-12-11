@@ -148,7 +148,7 @@ daily cron ─► refresh Threads tokens ─► update n8n credential ─► rec
 - **UI (decision 2026-12-10):** shadcn/ui (`src/components/ui/`, `src/lib/utils.ts`), dark/light via `next-themes`.
 - Next.js 16: request interception is `src/proxy.ts` (formerly middleware).
 - `src/services/n8n/n8n-client.ts`: a typed wrapper over the pinned n8n public API
-- `src/services/n8n/template/{base,facebook,ids,index}.ts`: workflow fragments + `renderWorkflow` (Facebook text/photo + Instagram implemented in Phase 4a; threads fragment next)
+- `src/services/n8n/template/{base,facebook,ids,index}.ts`: workflow fragments + `renderWorkflow` (Facebook text/photo + Instagram implemented in Phase 4a; Threads implemented in Phase 4b: `template/threads.ts`, template v3)
 - `src/services/n8n/reconcile-core.ts` (pure, dependency-injected) + `reconcile.ts` (env-wired `reconcileWorkflow`): reconcile
 - `src/services/publishing/{dispatch,claim,results}.ts`
 - `src/lib/security/crypto.ts`: AES-GCM with key_version
@@ -163,3 +163,5 @@ daily cron ─► refresh Threads tokens ─► update n8n credential ─► rec
 - **Partial success:** use a revoked Instagram token → FB and Threads `published`, Instagram `failed`, post `partially_published`; retry only Instagram.
 - **Scheduling:** schedule 2 minutes ahead → published within about 1 minute of due time; cancel before then → never dispatched.
 - **End-to-end:** a real tester account publishes text and image posts to all three platforms in Development mode.
+
+> **Implemented in Phase 4b:** Threads connect (`/api/social/threads/*`, host `graph.threads.com/v1.0` per current docs), 60-day token refresh (`services/threads/refresh.ts`, daily Vercel Cron -> `POST|GET /api/internal/cron/refresh-tokens`, auth `INTERNAL_API_SECRET` or `CRON_SECRET`; refresh -> reconcile -> credential rotation), Threads branch in template v3 (container -> Wait 30 s -> status -> publish -> permalink), uninstall/delete `signed_request` callbacks.

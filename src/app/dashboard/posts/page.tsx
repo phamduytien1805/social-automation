@@ -10,7 +10,7 @@ const variant = (s: string) => (s === "published" ? "default" : s === "failed" |
 export default async function Page() {
   const supabase = await createClient();
   const [{ data: accounts }, { data: posts }] = await Promise.all([
-    supabase.from("social_accounts").select("id, display_name, platform_account_id, platform").in("platform", ["facebook", "instagram"]).eq("status", "active").order("platform"),
+    supabase.from("social_accounts").select("id, display_name, platform_account_id, platform").in("platform", ["facebook", "instagram", "threads"]).eq("status", "active").order("platform"),
     supabase
       .from("posts")
       .select("id, caption, status, created_at, post_media(storage_path), post_targets(id, status, last_error, platform_post_url, platform, social_accounts(display_name))")
@@ -35,7 +35,7 @@ export default async function Page() {
           <CardDescription>Publishes immediately to the selected Facebook Pages and Instagram accounts via n8n.</CardDescription>
         </CardHeader>
         <CardContent>
-          <QuickPostForm accounts={(accounts ?? []).map((a) => ({ id: a.id, name: a.display_name ?? a.platform_account_id, platform: a.platform as "facebook" | "instagram" }))} />
+          <QuickPostForm accounts={(accounts ?? []).map((a) => ({ id: a.id, name: a.display_name ?? a.platform_account_id, platform: a.platform as "facebook" | "instagram" | "threads" }))} />
         </CardContent>
       </Card>
       <section className="space-y-3">

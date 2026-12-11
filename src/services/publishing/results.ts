@@ -15,8 +15,10 @@ export async function applyResults(userId: string, body: ResultsBody): Promise<R
   const outcomes: ResultOutcome[] = [];
   const postIds = new Set<string>();
 
+  const { data: plats } = await db.from("post_targets").select("id, platform").eq("user_id", userId).in("id", body.results.map((r) => r.target_id));
+  const platformOf = new Map((plats ?? []).map((p) => [p.id, p.platform]));
   for (const r of body.results) {
-    const err = normalizeError(r.error);
+    const err = normalizeError(r.error, platformOf.get(r.target_id));
     const now = new Date().toISOString();
     const ok = r.status === "published";
     const { data: t, error: tErr } = await db

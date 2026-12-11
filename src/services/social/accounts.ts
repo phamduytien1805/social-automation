@@ -14,12 +14,12 @@ async function saveSecret(db: ReturnType<typeof createAdminClient>, userId: stri
 
 async function upsertAccount(
   db: ReturnType<typeof createAdminClient>,
-  row: { user_id: string; platform: "facebook" | "instagram"; platform_account_id: string; display_name: string; metadata: Record<string, unknown> },
+  row: { user_id: string; platform: "facebook" | "instagram" | "threads"; platform_account_id: string; display_name: string; metadata: Record<string, unknown>; token_expires_at?: string | null },
 ): Promise<string> {
   const { data, error } = await db
     .from("social_accounts")
     .upsert(
-      { ...row, status: "active", token_expires_at: null, last_checked_at: new Date().toISOString(), metadata: row.metadata as never },
+      { ...row, status: "active", token_expires_at: row.token_expires_at ?? null, last_checked_at: new Date().toISOString(), metadata: row.metadata as never },
       { onConflict: "user_id,platform,platform_account_id" },
     )
     .select("id")
@@ -87,4 +87,41 @@ export async function disconnectAccount(userId: string, accountId: string): Prom
   const { error } = await db.from("social_accounts").update({ status: "disconnected" }).in("id", ids);
   if (error) throw adminError("disconnect account", error);
   return { alsoDisconnected: ids.length - 1 };
+}
+
+/** Connect or reconnect a Threads account: upsert the account (token expiry set) + encrypted long-lived token. */
+export async function connectThreadsAccount(
+  userId: string,
+  a: { threadsUserId: string; username: string | null; pictureUrl: string | null; token: string; expiresInSeconds: number },
+): Promise<string> {
+  const db = createAdminClient();
+  const now = Date.now();
+  const id = await upsertAccount(db, {
+    user_id: userId,
+    platform: "threads",
+    platform_account_id: a.threadsUserId,
+    display_name: a.username ? `@${a.username}` : `Threads ${a.threadsUserId}`,
+    metadata: { username: a.username, profile_picture_url: a.pictureUrl, token_issued_at: new Date(now).toISOString() },
+    token_expires_at: new Date(now + a.expiresInSeconds * 1000).toISOString(),
+  });
+  await saveSecret(db, userId, id, a.token);
+  return id;
+}
+
+/**
+ * Threads uninstall / data-deletion callbacks: disconnect every account (any user) with this Threads user id and drop
+ * the token. `wipe` (deletion request) also clears the stored profile data. Returns the affected user ids (to reconcile).
+ */
+export async function disconnectThreadsByPlatformId(threadsUserId: string, wipe: boolean): Promise<string[]> {
+  const db = createAdminClient();
+  const { data: rows, error } = await db.from("social_accounts").select("id, user_id").eq("platform", "threads").eq("platform_account_id", threadsUserId);
+  if (error) throw adminError("find threads accounts", error);
+  if (!rows?.length) return [];
+  const ids = rows.map((r) => r.id);
+  const { error: sErr } = await db.from("social_account_secrets").delete().in("social_account_id", ids);
+  if (sErr) throw adminError("delete threads secrets", sErr);
+  const patch = wipe ? { status: "disconnected", display_name: "Threads account (deleted)", metadata: { deleted: true } as never, token_expires_at: null } : { status: "disconnected", token_expires_at: null };
+  const { error: uErr } = await db.from("social_accounts").update(patch).in("id", ids);
+  if (uErr) throw adminError("disconnect threads accounts", uErr);
+  return [...new Set(rows.map((r) => r.user_id))];
 }

@@ -16,7 +16,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ e
   const supabase = await createClient();
   const { data: accounts } = await supabase
     .from("social_accounts")
-    .select("id, platform, platform_account_id, display_name, status, created_at")
+    .select("id, platform, platform_account_id, display_name, status, created_at, token_expires_at, metadata")
     .order("created_at", { ascending: false });
   const { data: { user } } = await supabase.auth.getUser();
   const hasActive = !!accounts?.some((a) => a.status === "active");
@@ -24,10 +24,13 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ e
 
   return (
     <div className="space-y-4">
-      <div className="flex items-center justify-between">
+      <div className="flex flex-wrap items-center justify-between gap-2">
         <h1 className="text-2xl font-semibold">Social Accounts</h1>
         <form action="/api/social/facebook/connect" method="post">
           <Button type="submit"><Facebook /> Connect Facebook Pages</Button>
+        </form>
+        <form action="/api/social/threads/connect" method="post">
+          <Button type="submit" variant="outline"><AtSign /> Connect Threads</Button>
         </form>
       </div>
       {sp.error && <p role="alert" className="text-sm text-destructive">{sp.error}</p>}
@@ -65,13 +68,19 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ e
             <Card key={a.id}>
               <CardHeader>
                 <CardTitle className="flex items-center gap-2"><Icon className="size-5" /> {a.display_name ?? a.platform_account_id}</CardTitle>
-                <CardDescription>{a.platform} · ID {a.platform_account_id} · connected {new Date(a.created_at).toLocaleDateString("en-US")}</CardDescription>
+                <CardDescription>
+                  {a.platform} · ID {a.platform_account_id} · connected {new Date(a.created_at).toLocaleDateString("en-US")}
+                  {a.platform === "threads" && a.token_expires_at && a.status === "active" && <> · token expires {new Date(a.token_expires_at).toLocaleDateString("en-US")} (refreshed automatically)</>}
+                </CardDescription>
+                {typeof (a.metadata as Record<string, unknown> | null)?.status_message === "string" && a.status !== "active" && (
+                  <p className="text-sm text-destructive">{String((a.metadata as Record<string, unknown>).status_message)}</p>
+                )}
               </CardHeader>
               <CardContent className="flex items-center justify-between gap-2">
                 <Badge variant={statusVariant[a.status as keyof typeof statusVariant] ?? "secondary"}>{a.status.replace("_", " ")}</Badge>
                 <div className="flex gap-2">
-                  {(a.platform === "facebook" || a.platform === "instagram") && (
-                    <form action="/api/social/facebook/connect" method="post">
+                  {(a.platform === "facebook" || a.platform === "instagram" || a.platform === "threads") && (
+                    <form action={a.platform === "threads" ? "/api/social/threads/connect" : "/api/social/facebook/connect"} method="post">
                       <Button type="submit" variant="outline" size="sm">Reconnect</Button>
                     </form>
                   )}

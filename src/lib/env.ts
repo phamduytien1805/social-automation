@@ -59,6 +59,8 @@ export const serverEnvSchema = z.object({
   N8N_BASIC_AUTH_PASSWORD: optionalString,
   // Shared secret for pg_cron -> /api/internal/dispatch (Phase 2 / 6)
   INTERNAL_API_SECRET: optionalString,
+  // Vercel Cron sends `Authorization: Bearer $CRON_SECRET` to /api/internal/cron/*; INTERNAL_API_SECRET is accepted too.
+  CRON_SECRET: optionalString,
 });
 export type ServerEnv = z.infer<typeof serverEnvSchema>;
 

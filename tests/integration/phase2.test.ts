@@ -36,7 +36,7 @@ describe.skipIf(!up)("Phase 2 integration (local Supabase)", () => {
     d[`cb${tag}`] = callback;
     const acc = await svc.from("social_accounts").insert({ user_id: u.id, platform: "facebook", platform_account_id: `pg-${tag}-${randomUUID()}`, display_name: `Page ${tag}` }).select().single();
     d[`acc${tag}`] = acc.data!.id;
-    expect((await svc.from("n8n_workflows").insert({ user_id: u.id, n8n_workflow_id: "wf", webhook_path: `p-${randomUUID()}`, template_version: 2 })).error).toBeNull();
+    expect((await svc.from("n8n_workflows").insert({ user_id: u.id, n8n_workflow_id: "wf", webhook_path: `p-${randomUUID()}`, template_version: 3 })).error).toBeNull();
     expect((await svc.from("n8n_workflow_secrets").insert({
       user_id: u.id,
       webhook_secret_enc: crypto.encryptSecret(webhook, `webhook-secret:${u.id}`),

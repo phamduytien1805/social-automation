@@ -87,6 +87,14 @@ real n8n (local Supabase; only `zz-test-` objects, all deleted afterwards).
   `media_publish`, permalink. Existing users are upgraded automatically on their next publish (or `pnpm n8n:reconcile -- --all`).
 - Run `pnpm supabase migration up` locally (or push for hosted) for `20261213000001_phase4a_media.sql`.
 
+## Threads (Phase 4b)
+- Threads has its own app id/secret (Threads use case settings): `THREADS_APP_ID`, `THREADS_APP_SECRET`. Register in that use
+  case: redirect `<APP_BASE_URL>/api/social/threads/callback`, uninstall `.../api/social/threads/uninstall`, delete
+  `.../api/social/threads/delete`. Users must be Threads Testers and accept the invite (Threads > Settings > Account > Website permissions).
+- "Connect Threads" (Social Accounts) -> long-lived token (60 days), refreshed daily by Vercel Cron
+  (`vercel.json` -> `/api/internal/cron/refresh-tokens`, bearer `CRON_SECRET` or `INTERNAL_API_SECRET`). Set `CRON_SECRET` in Vercel.
+- Template v3 adds the Threads branch (text or single image, 500 characters); users upgrade automatically on their next publish.
+
 ## Layout
 - `supabase/migrations/` schema, RLS + grants, storage bucket (architecture.md §3)
 - `src/lib/env.ts` (schemas) / `env.server.ts` (server-only secrets), `src/lib/supabase/{client,server,admin,proxy}.ts`

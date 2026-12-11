@@ -35,7 +35,7 @@ export async function createAndPublishPost(
     .select("id, platform")
     .eq("user_id", userId)
     .eq("status", "active")
-    .in("platform", ["facebook", "instagram"])
+    .in("platform", ["facebook", "instagram", "threads"])
     .in("id", accountIds);
   if (!accounts || accounts.length !== accountIds.length) return { ok: false, error: "Some selected accounts are not active" };
 
@@ -43,7 +43,7 @@ export async function createAndPublishPost(
     const { data: m } = await db.from("post_media").select("id").eq("id", mediaId).eq("user_id", userId).is("post_id", null).maybeSingle();
     if (!m) return { ok: false, error: "The image was not found. Please upload it again." };
   }
-  const errors = validateCaption({ caption, hasImage: !!mediaId, platforms: accounts.map((a) => a.platform as "facebook" | "instagram") });
+  const errors = validateCaption({ caption, hasImage: !!mediaId, platforms: accounts.map((a) => a.platform as "facebook" | "instagram" | "threads") });
   if (errors.length) return { ok: false, error: errors[0] };
 
   const { data: post, error: pErr } = await db.from("posts").insert({ user_id: userId, caption: caption.trim() }).select("id").single();

@@ -42,7 +42,7 @@ describe.skipIf(!up)("Phase 4a integration (media + Instagram)", () => {
   async function seed(u: TestUser, tag: string) {
     const callback = randomBytes(32).toString("base64url");
     cb[tag] = callback;
-    expect((await svc.from("n8n_workflows").insert({ user_id: u.id, n8n_workflow_id: "wf", webhook_path: `p-${randomUUID()}`, template_version: 2 })).error).toBeNull();
+    expect((await svc.from("n8n_workflows").insert({ user_id: u.id, n8n_workflow_id: "wf", webhook_path: `p-${randomUUID()}`, template_version: 3 })).error).toBeNull();
     expect((await svc.from("n8n_workflow_secrets").insert({
       user_id: u.id,
       webhook_secret_enc: crypto.encryptSecret("wh", `webhook-secret:${u.id}`),

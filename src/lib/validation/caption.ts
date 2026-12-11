@@ -1,6 +1,14 @@
 export const INSTAGRAM_CAPTION_MAX = 2200;
 export const INSTAGRAM_HASHTAG_MAX = 30;
 export const GENERIC_CAPTION_MAX = 5000;
+export const THREADS_TEXT_MAX = 500;
+
+/** Threads counts emoji by their UTF-8 byte length (Meta docs); everything else as one character per code point. */
+export function threadsLength(text: string): number {
+  let n = 0;
+  for (const ch of text) n += /\p{Extended_Pictographic}/u.test(ch) ? new TextEncoder().encode(ch).length : 1;
+  return n;
+}
 
 export function countHashtags(text: string): number {
   return (text.match(/(^|\s)#[\p{L}\p{N}_]+/gu) ?? []).length;
@@ -22,6 +30,9 @@ export function validateCaption({ caption, hasImage, platforms }: CaptionCheckIn
     if (!hasImage) errors.push("Instagram needs an image.");
     if (caption.length > INSTAGRAM_CAPTION_MAX) errors.push(`Instagram captions are limited to ${INSTAGRAM_CAPTION_MAX} characters (now ${caption.length}).`);
     if (countHashtags(caption) > INSTAGRAM_HASHTAG_MAX) errors.push(`Instagram allows at most ${INSTAGRAM_HASHTAG_MAX} hashtags (now ${countHashtags(caption)}).`);
+  }
+  if (has.has("threads") && threadsLength(caption) > THREADS_TEXT_MAX) {
+    errors.push(`Threads posts are limited to ${THREADS_TEXT_MAX} characters (now ${threadsLength(caption)}; emoji count as their byte size).`);
   }
   return errors;
 }

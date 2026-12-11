@@ -18,7 +18,7 @@
 | 2. Walking skeleton (FB text) | done (verified in production 2026-12-11) |
 | 3. Provisioning (reconcile) | done (verified in production 2026-12-11) |
 | 4a. Media upload + Instagram (+ FB photo posts) | done, pending e2e on production |
-| 4b. Threads | not started |
+| 4b. Threads | done, pending e2e on production |
 | 5. Composer + media + Publish Now | not started |
 | 6. Scheduling | not started |
 | 7. Hardening | not started |
@@ -36,6 +36,7 @@ Mark each [x] when the user confirms. Phase 2 starts when all are done.
 - Record here (non-secret): Vercel domain = https://social.brewthings.dev, n8n domain = n8n.brewthings.dev, Threads separate app = no (same app as Page+IG)
 
 ## Log
+- 2026-12-11: **Phase 4b (Threads) implemented** (connect, token refresh cron, template v3, composer, uninstall/delete callbacks). All local checks + live n8n verification pass; see the Phase 4b section. Pending the user's Meta settings, env vars, push and a real publish.
 - 2026-12-11: **Phase 4a verified in production by the user**: image upload + Instagram publish (container → status poll → media_publish → permalink) and Facebook photo posts work end to end via the auto-upgraded workflow (template v2). Phase 4b (Threads) started next.
 - 2026-12-11: **First real end-to-end publish succeeded**: Quick text post → dispatch → auto-provisioned n8n workflow → Facebook Page "Mãi là Chú Tư" (100286995133063) → result callback. Phase 2 + Phase 3 verified in production. Instagram not published yet: Phase 4 (Instagram requires media, so it is bundled with image upload). Phase 4 started next.
 - 2026-12-11: Setup finished: n8n owner account + API key created; N8N_BASE_URL/N8N_API_KEY in .env.local and Vercel; backup cron; GitHub `production` env secrets (VPS_*, var N8N_HOST) using deploy key `deploykey/n8n_deploy`; repo pushed. **Phase 2 started** (Sonnet agent).
@@ -299,3 +300,53 @@ Integration tests (mocked Meta/n8n) cover: upload URL path scoped to the caller,
 2. Social Accounts > Connect Facebook Pages (reconnect) > tick the Page AND the Instagram account shown under it > Connect selected. Expect "Connected ... and 1 Instagram account. Publishing is ready." The first publish after deploy re-renders your workflow to template v2 automatically.
 3. Posts > New post: write a caption, choose an image (try a very tall one to see the pad prompt), tick the Facebook Page and the Instagram account > Publish now. Refresh after ~30 s: both targets `published` with View links (Instagram permalink). If Instagram fails: the target error text, then the n8n execution of `sp-... Social Publisher`, then Vercel logs.
 4. Also try: Facebook only without image (text, as before), Facebook only with image (photo post), Instagram without image (blocked in the form).
+
+
+---
+
+## Phase 4b (Threads: connect + publish text and single-image posts): done (pending e2e on production)
+
+### Built
+- **Threads client** `src/services/threads/threads.ts` (pure, fetch injectable): authorize URL, code exchange, long-lived exchange, refresh, `/me`. Big numeric `user_id` kept exact (quoted before JSON parse). `signed-request.ts` verifies Meta `signed_request` (HMAC-SHA256, timing-safe). `threads.server.ts` wires env.
+- **Connect**: `POST /api/social/threads/connect` (state cookie `threads_connect_state` = `<userId>.<state>`, httpOnly/Lax/10 min, path `/api/social/threads`) -> Threads authorize; `GET /api/social/threads/callback` validates state, code -> short -> long-lived (60 d) -> `/me` -> `connectThreadsAccount` (platform `threads`, id = Threads user id, name `@username`, `token_expires_at`, metadata `token_issued_at`, AES-GCM secret with AAD `social-account:<id>`) -> reconcile -> back to Social Accounts with a notice or error. Reconnect = same flow; disconnect = existing action (reconcile removes branch + credential). Social Accounts has "Connect Threads", a Reconnect button for Threads cards, and shows token expiry and the `needs_reconnect` message.
+- **Token refresh** `src/services/threads/refresh.ts` (`refreshThreadsTokensWith`, DI) + `refresh.server.ts` (`refreshThreadsTokens()`): active accounts expiring within 7 days; skips tokens younger than 24 h; expired or missing token -> `needs_reconnect` (no Threads call); a Threads rejection of the refresh -> `needs_reconnect` with message (token deleted); a network failure only skips (retried next day). On success stores new token + expiry, then reconcile per affected user (fingerprint change -> credential rotation). Route `GET|POST /api/internal/cron/refresh-tokens`, Bearer `INTERNAL_API_SECRET` or `CRON_SECRET` (timing-safe). `vercel.json` cron daily 03:00 UTC (Vercel Cron issues GET). `CRON_SECRET` added to the env schema and `.env.example`.
+- **Uninstall / delete callbacks**: `POST /api/social/threads/uninstall` and `/delete` verify `signed_request` with `THREADS_APP_SECRET` (invalid -> 400), disconnect every account with that Threads user id (any tenant), delete its secret, reconcile the owners. Delete also wipes name/metadata and returns `{url, confirmation_code}` (url = `GET /api/social/threads/delete?code=...` returning `{status:"deleted"}`).
+- **Renderer** `TEMPLATE_VERSION = 3`, `template/threads.ts`: per account `TH has image` IF -> `TH container image` (media_type IMAGE, image_url, text) | `TH container text` (TEXT, text) -> `TH container ok` -> Wait 30 s -> `GET /{container}?fields=status,error_message` -> FINISHED -> `POST /{id}/threads_publish` (creation_id) -> `GET /{media}?fields=permalink` -> report ok; IN_PROGRESS and `$runIndex < 2` -> Wait 10 s -> status again (max 3 checks); ERROR/EXPIRED/timeout -> `TH report failed`. Container id is reported on every path once the container exists. Bearer credential `sp-<user8>-th-<id>`; host `https://graph.threads.com/v1.0`. FB/IG branches unchanged (a unit test asserts their nodes are identical with and without Threads). Existing users are upgraded by the dispatch self-heal (outdated `template_version`).
+- **Composer**: Threads accounts appear in the checkboxes; live Threads counter (500; emoji counted by UTF-8 byte size per Meta docs); image optional. `validateCaption` has the 500 rule; `createAndPublishPost` and the Posts page include `threads`.
+- **Error mapping**: `normalizeError(error, platform)`: code 190 or `OAuthException` mentioning token/session -> account `needs_reconnect`; Threads + code 4/17/32/613 or a limit-like message -> "Threads publishing limit reached (250 posts per 24 hours)".
+- No migration needed (the schema already allowed platform `threads`, `token_expires_at`, metadata jsonb).
+
+### Verified (2026-12-11, Node 22, local Supabase up)
+| Command | Result |
+|---|---|
+| `pnpm typecheck` | pass |
+| `pnpm lint` | pass |
+| `pnpm test` | pass, 59 unit tests (13 new: renderer TEXT/IMAGE, hash determinism, caption + emoji, error mapping, signed_request, cron auth, Threads client) |
+| `pnpm test:rls` | pass, 23 tests |
+| `pnpm test:integration` | pass, 35 tests (7 new: connect state cookie, CSRF mismatch rejected, callback saves account + encrypted secret + reconcile against fake n8n, refresh picks only eligible tokens and rotates the credential, refresh rejection / expiry -> needs_reconnect, cron auth, uninstall/delete valid + invalid signatures) |
+| `pnpm build` | pass |
+| `pnpm exec tsx scripts/n8n-live-verify.ts` (real n8n 1.123.106, local Supabase) | all 29 checks PASS, 0 cleanup failures, no `zz-test` workflow left. New: FB + IG + Threads workflow accepted by PUT, stays active, Threads nodes present (3 Wait nodes), webhook 200 / 403, second reconcile a no-op |
+
+Existing integration tests that seed `template_version: 2` were bumped to 3 (otherwise dispatch correctly self-heals first).
+
+### Docs verified (WebFetch 2026-12-11) vs assumed
+- Verified: authorization window `https://threads.com/oauth/authorize` (client_id, redirect_uri, response_type=code, scope, state; codes valid 1 h, single use); scopes `threads_basic`, `threads_content_publish`; code exchange `POST https://graph.threads.com/oauth/access_token` (returns `user_id` as a JSON number); `GET /access_token?grant_type=th_exchange_token` and `GET /refresh_access_token?grant_type=th_refresh_token` (60 d, refresh needs >= 24 h old, not expired); publishing `POST /v1.0/{id}/threads` (media_type TEXT|IMAGE|VIDEO, text, image_url public) and `/threads_publish` (creation_id); "wait about 30 seconds"; container `GET /{id}?fields=status,error_message` values EXPIRED|ERROR|FINISHED|IN_PROGRESS|PUBLISHED (Meta suggests polling once a minute up to 5 minutes); text limit 500 (emoji by UTF-8 bytes); 250 posts / 24 h, `GET /{id}/threads_publishing_limit`; media `permalink` field; Bearer header accepted; apps without advanced access only work for Threads testers; `signed_request` envelope and the `{url, confirmation_code}` response (Meta data deletion callback docs).
+- **Deviation from the brief:** current docs use `threads.com` / `graph.threads.com` (the brief said `threads.net`); I followed the docs.
+- Assumed (not in fetched docs): `GET /me?fields=id,username,threads_profile_picture_url`; the Threads uninstall callback using the same `signed_request` envelope (Threads-specific uninstall payload was not documented; the `user_id` in it is assumed to equal the Threads user id from `/me`); Threads error codes for rate limits (generic Meta codes + message match used); `threads_publishing_limit` is not called by the app.
+
+### Deviations / decisions
+- Container status values and `error_message` come from docs; the loop allows 30 s + 2 x 10 s (about 50 s) vs Meta's one-per-minute advice. A still-`IN_PROGRESS` container is reported failed with its container id (retry-time container check remains the Phase 7 TODO).
+- Refresh deletes the token when Threads rejects it (reconnect required); the 24 h age uses `metadata.token_issued_at` (falls back to `created_at`).
+- The cron uses `INTERNAL_API_SECRET` or `CRON_SECRET`; Vercel Cron only sends `CRON_SECRET`.
+
+### Not verified
+- Any real Threads round trip (authorize, exchange, `/me`, container, publish, permalink, refresh), a real execution of the Threads branch in n8n (n8n accepted the JSON only; `$('TH container ok').item` pairing across Wait/IF, `$runIndex` loop), the uninstall/delete callbacks against Meta, the Vercel Cron run, the UI in a browser.
+- First thing to check if the container fails: image download (signed Supabase URL must be public-fetchable by Threads; JPEG).
+
+### User steps
+1. **Meta app > Threads use case > Settings**: add Redirect Callback URL `https://social.brewthings.dev/api/social/threads/callback`, Uninstall Callback URL `https://social.brewthings.dev/api/social/threads/uninstall`, Delete Callback URL `https://social.brewthings.dev/api/social/threads/delete` (add `http://127.0.0.1:3001/api/social/threads/callback` for local only if Meta accepts it). Add yourself as a Threads Tester (App roles) and accept in Threads > Settings > Account > Website permissions.
+2. **Vercel env (Production)**: `THREADS_APP_ID`, `THREADS_APP_SECRET` (Threads-specific id/secret from that use case, not the Meta app id), `CRON_SECRET` (e.g. `openssl rand -hex 32`; Vercel then sends it to the cron), keep `INTERNAL_API_SECRET` optional. Redeploy.
+3. `git push` (deploys; `vercel.json` registers the daily cron; no DB migration this phase). Check Vercel > Settings > Cron Jobs shows `/api/internal/cron/refresh-tokens`.
+4. App > Social Accounts > **Connect Threads** > approve. Expect "Connected @you. Publishing is ready." and a token expiry date about 60 days out. Your workflow upgrades to template v3 on connect.
+5. Posts > New post: Threads only with text, then Threads with an image, each > Publish now; refresh after about 45 s: `published` with a View link. Then tick Facebook + Instagram + Threads with an image at once.
+6. Optional: trigger the cron by hand: `curl -X POST -H "Authorization: Bearer $CRON_SECRET" https://social.brewthings.dev/api/internal/cron/refresh-tokens` (returns counts only).

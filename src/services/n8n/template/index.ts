@@ -10,11 +10,12 @@ import { loadJobNode, NODE, noCredentialNode, reportResultNode, splitNode, webho
 import { facebookPhotoNode, facebookPostNode, facebookSwitchRule, hasImageNode, hasImageNodeName, photoNodeName, postNodeName, type FacebookAccount } from "./facebook";
 import { canonicalJson, sha256, stableId } from "./ids";
 import { igNames, instagramBranch, type InstagramAccount } from "./instagram";
+import { thNames, threadsBranch, type ThreadsAccount } from "./threads";
 
-/** v2: Instagram branches, Facebook photo posts (IF "Has image" per Page). */
-export const TEMPLATE_VERSION = 2;
-export type { FacebookAccount, InstagramAccount };
-export type RenderAccount = FacebookAccount | InstagramAccount;
+/** v3: Threads branches. v2: Instagram branches, Facebook photo posts (IF "Has image" per Page). */
+export const TEMPLATE_VERSION = 3;
+export type { FacebookAccount, InstagramAccount, ThreadsAccount };
+export type RenderAccount = FacebookAccount | InstagramAccount | ThreadsAccount;
 
 export interface RenderInput {
   templateVersion: number;
@@ -44,7 +45,7 @@ export function renderWorkflow(input: RenderInput): RenderedWorkflow {
   const n = accounts.length;
   const colX = 880;
   // Every account gets a horizontal lane; Instagram lanes are taller (loop + failure row).
-  const laneH = (a: RenderAccount) => (a.platform === "instagram" ? 520 : 240);
+  const laneH = (a: RenderAccount) => (a.platform === "instagram" || a.platform === "threads" ? 520 : 240);
   const laneY: number[] = [];
   accounts.reduce((y, a) => (laneY.push(y), y + laneH(a)), 0);
   const rowY = (i: number) => (i < laneY.length ? laneY[i] : (laneY[i - 1] ?? 0) + laneH(accounts[i - 1]));
@@ -80,6 +81,11 @@ export function renderWorkflow(input: RenderInput): RenderedWorkflow {
         nodes.push(...b.nodes);
         Object.assign(connections, b.connections);
         outputs.push([link(igNames(a).hasImage)]);
+      } else if (a.platform === "threads") {
+        const b = threadsBranch(a, { appBaseUrl: base, callbackCredId: input.callbackCredId, splitName: NODE.split, y });
+        nodes.push(...b.nodes);
+        Object.assign(connections, b.connections);
+        outputs.push([link(thNames(a).hasImage)]);
       } else {
         nodes.push(hasImageNode(hasImageNodeName(a), `fb-has-image:${a.socialAccountId}`, [colX, y]));
         nodes.push(facebookPostNode(a, input.graphVersion, [colX + 220, y]));

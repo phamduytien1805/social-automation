@@ -28,7 +28,7 @@ export function friendlyGraphMessage(code: number | undefined, subcode: number |
 }
 
 /** Normalize the error n8n reports (string or Graph error object) into a short message + invalid-token flag. */
-export function normalizeError(error: ResultItem["error"]): NormalizedError | null {
+export function normalizeError(error: ResultItem["error"], platform?: string): NormalizedError | null {
   if (error === null || error === undefined) return null;
   if (typeof error === "string") {
     return { message: error.slice(0, 1000), invalidToken: isInvalidTokenError(undefined, error) };
@@ -36,7 +36,12 @@ export function normalizeError(error: ResultItem["error"]): NormalizedError | nu
   const code = num(error.code);
   const subcode = num(error.error_subcode);
   const raw = (error.message ?? "Publish failed").slice(0, 1000);
-  const friendly = friendlyGraphMessage(code, subcode, raw);
+  let friendly = friendlyGraphMessage(code, subcode, raw);
+  if (platform === "threads" && (code === 4 || code === 17 || code === 32 || code === 613 || /publishing limit|rate limit|too many/i.test(raw))) {
+    friendly = "Threads publishing limit reached (250 posts per 24 hours). Try again later.";
+  }
+  // Threads/Graph report expired or revoked tokens as OAuthException (usually code 190).
+  const oauthToken = error.type === "OAuthException" && /token|session/i.test(raw);
   const tag = code !== undefined ? ` (code ${code}${subcode !== undefined ? `/${subcode}` : ""})` : "";
-  return { message: `${friendly}${tag}`, code, subcode, invalidToken: isInvalidTokenError(code, error.message) };
+  return { message: `${friendly}${tag}`, code, subcode, invalidToken: oauthToken || isInvalidTokenError(code, error.message) };
 }

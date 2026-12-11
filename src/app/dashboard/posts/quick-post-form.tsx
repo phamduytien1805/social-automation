@@ -6,13 +6,13 @@ import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { prepareImage, type PreparedImage } from "@/lib/media/client-image";
 import { createClient } from "@/lib/supabase/client";
-import { countHashtags, INSTAGRAM_CAPTION_MAX, INSTAGRAM_HASHTAG_MAX, validateCaption } from "@/lib/validation/caption";
+import { countHashtags, INSTAGRAM_CAPTION_MAX, INSTAGRAM_HASHTAG_MAX, THREADS_TEXT_MAX, threadsLength, validateCaption } from "@/lib/validation/caption";
 import { createQuickPost, type QuickPostState } from "./actions";
 
 export interface ComposerAccount {
   id: string;
   name: string;
-  platform: "facebook" | "instagram";
+  platform: "facebook" | "instagram" | "threads";
 }
 
 interface Uploaded {
@@ -106,10 +106,15 @@ export function QuickPostForm({ accounts }: { accounts: ComposerAccount[] }) {
             Instagram: {caption.length}/{INSTAGRAM_CAPTION_MAX} characters, {hashtags}/{INSTAGRAM_HASHTAG_MAX} hashtags
           </p>
         )}
+        {platforms.includes("threads") && (
+          <p className={`text-xs ${threadsLength(caption) > THREADS_TEXT_MAX ? "text-destructive" : "text-muted-foreground"}`}>
+            Threads: {threadsLength(caption)}/{THREADS_TEXT_MAX} characters
+          </p>
+        )}
       </div>
 
       <div className="space-y-2">
-        <p className="text-sm font-medium">Image (optional for Facebook, required for Instagram)</p>
+        <p className="text-sm font-medium">Image (optional for Facebook and Threads, required for Instagram)</p>
         {media ? (
           <div className="flex items-start gap-3">
             {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -162,7 +167,7 @@ export function QuickPostForm({ accounts }: { accounts: ComposerAccount[] }) {
               onChange={(e) => setSelected((s) => (e.target.checked ? [...s, a.id] : s.filter((x) => x !== a.id)))}
             />
             <PlatformIcon p={a.platform} /> {a.name}
-            <span className="text-xs text-muted-foreground">{a.platform === "instagram" ? "Instagram" : "Facebook Page"}</span>
+            <span className="text-xs text-muted-foreground">{a.platform === "instagram" ? "Instagram" : a.platform === "threads" ? "Threads" : "Facebook Page"}</span>
           </label>
         ))}
       </fieldset>

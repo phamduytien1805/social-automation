@@ -182,7 +182,7 @@ async function run(deps: ReconcileDeps, userId: string, opts: ReconcileOptions, 
     .from("social_accounts")
     .select("id, platform, platform_account_id, display_name")
     .eq("user_id", userId)
-    .in("platform", ["facebook", "instagram"])
+    .in("platform", ["facebook", "instagram", "threads"])
     .eq("status", "active");
   if (accErr) dbFail("load accounts", accErr);
 
@@ -200,8 +200,9 @@ async function run(deps: ReconcileDeps, userId: string, opts: ReconcileOptions, 
     }
     const tokenValue = box.decrypt(sec.access_token_enc, `social-account:${a.id}`);
     secretsSeen.push(tokenValue);
-    const platform = a.platform === "instagram" ? "instagram" : "facebook";
-    const credentialId = await ensureCredential("social", a.id, `${prefix}-${tag}-${platform === "instagram" ? "ig" : "fb"}-${a.platform_account_id}`, tokenValue);
+    const platform = a.platform === "instagram" ? "instagram" : a.platform === "threads" ? "threads" : "facebook";
+    const short = { instagram: "ig", threads: "th", facebook: "fb" }[platform];
+    const credentialId = await ensureCredential("social", a.id, `${prefix}-${tag}-${short}-${a.platform_account_id}`, tokenValue);
     accounts.push({ socialAccountId: a.id, platform, platformAccountId: a.platform_account_id, name: label, credentialId });
   }
 

@@ -158,6 +158,26 @@ async function main() {
     ok((await hook(r7.webhookPath, `Bearer ${secret}`)) === 200, "webhook auth still 200 with the IG branch");
     const wrong7 = await hook(r7.webhookPath, "Bearer wrong");
     ok([401, 403].includes(wrong7), "webhook auth still rejects a wrong header with the IG branch");
+
+    // Phase 4b: + 1 Threads account -> TH branch (Wait x2, IF, HTTP) with FB + IG accepted, still active, auth unchanged.
+    const { data: th } = await db
+      .from("social_accounts")
+      .insert({ user_id: userId, platform: "threads", platform_account_id: "17841400000000777", display_name: "@zz-test-threads", token_expires_at: new Date(Date.now() + 60 * 86400_000).toISOString() })
+      .select("id")
+      .single();
+    await db.from("social_account_secrets").insert({ social_account_id: th!.id, user_id: userId, access_token_enc: box.encrypt("zz-dummy-token-th", `social-account:${th!.id}`), key_version: 1 });
+    const r8 = await reconcileWorkflowWith(deps, userId);
+    ok(r8.action === "updated" && r8.accounts === 4, "PUT with Facebook + Instagram + Threads accounts accepted by n8n");
+    const w8 = await real.getWorkflow(r8.workflowId);
+    const names8 = (w8.nodes ?? []).map((x) => String(x.name));
+    ok(w8.active === true, "workflow with Threads branch is active");
+    ok(["TH container text 17841400000000777", "TH container image 17841400000000777", "TH wait 17841400000000777", "TH wait more 17841400000000777", "TH status 17841400000000777", "TH publish 17841400000000777", "TH permalink 17841400000000777", "TH report failed 17841400000000777"].every((n) => names8.includes(n)), "remote workflow has the Threads branch nodes");
+    ok((w8.nodes ?? []).filter((x) => x.type === "n8n-nodes-base.wait").length === 3, "IG wait + 2 Threads wait nodes kept");
+    await sleep(1500);
+    ok((await hook(r8.webhookPath, `Bearer ${secret}`)) === 200, "webhook auth 200 with the Threads branch");
+    ok([401, 403].includes(await hook(r8.webhookPath, "Bearer wrong")), "webhook auth rejects a wrong header with the Threads branch");
+    const r9 = await reconcileWorkflowWith(deps, userId);
+    ok(r9.action === "unchanged" && r9.credentialsCreated === 0, "reconcile with Threads is a no-op the second time");
   } finally {
     // cleanup: everything tracked + whatever the DB still points to
     const { data: rows } = await db.from("n8n_credentials").select("n8n_credential_id").eq("user_id", userId);
