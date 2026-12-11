@@ -17,7 +17,8 @@
 | 1. Foundation | done (Facebook login, hosted Supabase and n8n all verified in production) |
 | 2. Walking skeleton (FB text) | done (verified in production 2026-12-11) |
 | 3. Provisioning (reconcile) | done (verified in production 2026-12-11) |
-| 4. Media upload + Instagram (then Threads) | in progress |
+| 4a. Media upload + Instagram (+ FB photo posts) | done, pending e2e on production |
+| 4b. Threads | not started |
 | 5. Composer + media + Publish Now | not started |
 | 6. Scheduling | not started |
 | 7. Hardening | not started |
@@ -245,3 +246,55 @@ Meta docs checked via WebFetch: Graph versions page lists v26.0 (2026-07-29) as 
 3. In the app: Social Accounts > Connect Facebook Pages > pick Page(s). Expect "Connected N Pages. Publishing is ready." and the "Publishing setup: Ready" card. (If the connect step still fails, the Vercel log now contains the PostgREST code, e.g. `store connect session failed (PGRST205 ...)`.)
 4. Posts > Quick text post > Publish now. Expect `publishing` -> `published` with a View link. If it fails: the target error text, n8n executions of the `sp-<id> Social Publisher` workflow, Vercel logs.
 5. Optional: `pnpm n8n:reconcile -- --email <you>` from your machine (hosted Supabase env, see README) to re-render without the UI.
+
+
+---
+
+## Phase 4a (Image upload + Instagram publishing + Facebook photo posts): done (pending e2e on production)
+
+### Built
+- **Migration** `20261213000001_phase4a_media.sql`: bucket `post-media` now JPEG only, 8 MiB; `post_media.post_id` nullable (media is uploaded before the post exists; RLS insert/update policies allow `post_id is null` or an own post), unique `storage_path`; `claim_dispatch` also returns `platform_container_id` (function dropped and recreated, still service role only). Types regenerated.
+- **Upload**: `POST /api/media/upload-url` (authenticated; server picks `{user_id}/{uuid}.jpg`, `createSignedUploadUrl`), browser `uploadToSignedUrl` directly to Storage, `POST /api/media/finalize` (path must be the caller's prefix, object must exist, Zod: JPEG, 1 B to 8 MB; invalid object is removed; idempotent), `DELETE /api/media/:id` (owner only; refused when the post is not draft/failed/cancelled; removes object + row). `src/services/media/media.ts`, `src/lib/validation/{media,caption}.ts`, browser prep `src/lib/media/client-image.ts` (canvas to JPEG q0.9, fall back to 0.8/0.7 if > 8 MB, longest side 1440).
+- **Aspect ratio decision (pragmatic)**: if Instagram is selected and the image is outside 4:5 to 1.91:1, the composer shows the error and offers "Pad with white to fit" (letterbox to the nearest allowed ratio) or Cancel. If only Facebook is selected the original ratio is kept; ticking Instagram afterwards shows the ratio error inline and blocks Publish until the image is removed and re-added. No crop UI.
+- **Instagram connect**: the callback fetches `username,profile_picture_url` for each Page's `instagram_business_account` with that Page's token (failure falls back to "Instagram account"); the selection screen lists each IG account under its Page with its own checkbox; saving creates `social_accounts` (platform `instagram`, id = IG user id, name `@username`, metadata `{parent_page_id, parent_page_name, username, profile_picture_url}`) with the Page access token as its own encrypted secret. Reconnecting a Page refreshes the token copy of its already-connected IG accounts. Disconnecting a Page also disconnects (and drops the token of) its IG accounts; the notice says so. Reconcile renders `facebook` and `instagram` accounts (credential name `sp-<user8>-ig-<igId>`).
+- **Jobs payload**: `GET /api/internal/jobs/:dispatchId` targets now include `media: [{url, type:'image'}]` (signed, 3600 s, created at claim time, only rows with `user_id` = caller) and `platform_container_id`.
+- **Renderer** `TEMPLATE_VERSION = 2`. Facebook per Page: IF "Has image" -> true: `POST /{page}/photos` (`url`, `caption`), false: `POST /{page}/feed` (`message`, unchanged); both -> Report result (now `post_id || id`). Instagram per account (`template/instagram.ts`): IF has image -> `POST /{ig}/media` (`image_url`, `caption`) -> IF container id -> Wait 5 s -> `GET /{container}?fields=status_code` -> IF `FINISHED` -> `POST /{ig}/media_publish` (`creation_id`) -> IF id -> `GET /{media}?fields=permalink` -> report ok; not FINISHED -> IF `IN_PROGRESS && $runIndex < 5` loops back to the Wait (max 6 checks, about 30 s), else report failed (ERROR/EXPIRED/timeout). Every failure path goes to "IG report failed" which sends `platform_container_id` when the container node ran. IG node names use only the numeric IG id (they are referenced in expressions).
+- **Validation before dispatch**: `createAndPublishPost` (`services/publishing/create-post.ts`) checks accounts, media ownership and caption rules (IG needs an image, 2,200 chars, 30 hashtags) before creating anything; `dispatchToN8n` additionally fails any queued IG target whose post has no media ("Instagram needs an image.") and returns without calling n8n when nothing is left.
+- **Results**: `platform_container_id` accepted and stored even on failure; permalink/post id stored as before. Error mapping (`publishing/error.ts`): 190 -> account `needs_reconnect`; subcode 2207042 (or code 9) -> "Instagram daily publishing limit reached (about 100 API posts per 24 hours...)"; codes 4/17/32/613 -> rate limit text; 2207009/2207023 aspect ratio, 2207004 too large, 2207005 format, 2207003/2207052 download failed, other 2207xxx -> "Instagram rejected the image: ..." with the Graph message; code (and subcode) appended.
+- **Posts UI**: composer card (caption + live Instagram counters, image picker with preview and remove, account checkboxes with platform icons/labels, inline validation, form resets after sending) and recent posts with thumbnails (signed URLs via the user's own RLS storage access), per-target status, error and permalink.
+
+### Verified (2026-12-11, Node 22, local Supabase up)
+| Command | Result |
+|---|---|
+| `pnpm typecheck` | pass |
+| `pnpm lint` | pass |
+| `pnpm test` | pass, 46 unit tests |
+| `pnpm test:rls` | pass, 23 tests |
+| `pnpm test:integration` | pass, 28 tests |
+| `pnpm build` | pass |
+| `pnpm exec tsx scripts/n8n-live-verify.ts` (real n8n 1.123.106, local Supabase) | all 22 checks PASS, 0 cleanup failures, no `zz-test` workflow left. New: workflow with 1 IG + 2 FB accounts is accepted by PUT, stays active, remote has the IG nodes (incl. Wait) and the FB photo nodes, webhook auth still 200 / 403 |
+
+Integration tests (mocked Meta/n8n) cover: upload URL path scoped to the caller, finalize rejects other users' paths / missing objects / bad refs (bucket rejects PNG), delete (owner only, not for published posts), jobs payload with fetchable signed URL and no foreign media, IG-without-image rejected before dispatch (n8n fetch never called), caption rule and media ownership rejections, IG account + Page-token secret + parent link + disconnect cascade + token refresh, result container id on success and failure, error mapping, an IG branch in a reconcile against the fake n8n. RLS: unattached media, cannot attach to another user's post, bucket limits, `claim_dispatch` not callable by users. The `/api/media/*` route handlers are not driven directly (they need Next cookies); the services they call are.
+
+### Meta docs verified (WebFetch, 2026-12-11)
+- IG content publishing (Instagram API with Facebook Login, host graph.facebook.com): `POST /<IG_ID>/media` with `image_url` (public JPEG, only JPEG supported), returns container id; `GET /<CONTAINER>?fields=status_code` values `EXPIRED|ERROR|FINISHED|IN_PROGRESS|PUBLISHED`; `POST /<IG_ID>/media_publish` with `creation_id` returns the media id; 100 API-published posts per rolling 24 h enforced at `media_publish`, `GET /<IG_ID>/content_publishing_limit`; permissions `instagram_basic`, `instagram_content_publish`, `pages_read_engagement` (+ `ads_management`/`ads_read` if a Business Manager role). Meta suggests polling about once a minute for up to 5 minutes; we poll every 5 s for about 30 s (images are normally ready almost immediately), see unverified.
+- `POST /{page-id}/photos`: `url` (publicly reachable), `caption`, `published` default true; response `{id, post_id}`; needs a Page token with CREATE_CONTENT, `pages_read_engagement`, `pages_manage_posts`, `pages_show_list`.
+- NOT retrievable from docs fetches (prior knowledge): `caption` as a documented param of `/media` (shown in examples), `permalink` field on IG media, `username`/`profile_picture_url` on the IG user node (that reference page returned 404), and the 2207xxx subcode meanings.
+
+### Deviations / decisions
+- `sharp` (architecture C7) replaced by browser canvas conversion because uploads go direct to Storage.
+- `post_media.post_id` became nullable (upload precedes post creation).
+- Retry-time container check (C5.2: on retry, GET the stored container's status and record success instead of re-publishing) is NOT implemented: retries arrive with Phase 5/7. The container id is stored and returned in the job payload (`platform_container_id`) so it can be added cheaply. TODO Phase 7.
+- Orphan cleanup TODO (Phase 7): `post_media` rows with `post_id is null` older than 24 h and their storage objects (index `post_media_orphans_idx` exists).
+- Instagram account carries the Page's token copy; Page token rotation reaches the IG copy only when the Page is reconnected.
+- Facebook text path is unchanged apart from sitting behind an IF node (feed node and its form-urlencoded body are the same).
+
+### Not verified
+- Any real Instagram or Facebook photo publish, a real execution of the new branches (IF/Wait loop, `$runIndex` loop counter, `$('Split targets').item` pairing across Wait/IF nodes, `isExecuted` in the failure report), real profile fetch, browser behaviour (canvas conversion, signed-upload from the browser, pad flow) was compiled and unit-tested but not clicked through. n8n accepted the JSON (save + activate), nothing more.
+- The IG image URL is a Supabase signed URL (`https://<project>.supabase.co/storage/v1/object/sign/...`); Meta must be able to fetch it (should be fine; first thing to check if the container ends with a download error 2207003/2207052).
+
+### User test steps
+1. `git push` (Vercel deploys; `db-migrate` applies `20261213000001_phase4a_media.sql`; check the Actions run, or run `pnpm supabase db push --remote`). Ensure the Meta connect configuration includes `instagram_basic` and `instagram_content_publish` (already listed in the Phase 2 steps) and your IG account is a Professional account linked to the Page.
+2. Social Accounts > Connect Facebook Pages (reconnect) > tick the Page AND the Instagram account shown under it > Connect selected. Expect "Connected ... and 1 Instagram account. Publishing is ready." The first publish after deploy re-renders your workflow to template v2 automatically.
+3. Posts > New post: write a caption, choose an image (try a very tall one to see the pad prompt), tick the Facebook Page and the Instagram account > Publish now. Refresh after ~30 s: both targets `published` with View links (Instagram permalink). If Instagram fails: the target error text, then the n8n execution of `sp-... Social Publisher`, then Vercel logs.
+4. Also try: Facebook only without image (text, as before), Facebook only with image (photo post), Instagram without image (blocked in the form).

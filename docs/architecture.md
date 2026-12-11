@@ -84,6 +84,8 @@ The Meta and Threads APIs **don't accept idempotency keys**, so a key column alo
 - Threads: after creating a container, wait about 30 s before publishing (Meta's recommendation). Instagram: poll the container `status_code` until it's `FINISHED`. Short n8n Wait nodes (under 65 s) are fine.
 - Caption limits to validate: Threads 500 chars, Instagram 2,200 chars and 30 hashtags, Instagram ~100 API posts per 24 h per account (check `content_publishing_limit`).
 
+> **Implemented in Phase 4a:** browser-side JPEG conversion (canvas, not `sharp`; Vercel body limits avoided via signed upload URLs), ratio check, signed URLs created at claim time (`/api/internal/jobs/:id` returns `media`), Instagram container polling in the rendered workflow (Wait 5 s, up to 6 status checks). Retry-time container check is a Phase 7 TODO.
+
 ### C8. Keep tokens out of rows the user can read
 RLS works per row, not per column. If `access_token_encrypted` sits on `social_accounts`, which users can `SELECT`, they can read the ciphertext.
 **Fix:** move secrets to `social_account_secrets` (social_account_id, access_token_enc, refresh_token_enc, key_version) with RLS turned on and **no policies**, so only the service role can read it. Same for workflow and callback secrets. Encrypt with AES-256-GCM in the app, including a `key_version` so keys can be rotated.
@@ -146,7 +148,7 @@ daily cron ─► refresh Threads tokens ─► update n8n credential ─► rec
 - **UI (decision 2026-12-10):** shadcn/ui (`src/components/ui/`, `src/lib/utils.ts`), dark/light via `next-themes`.
 - Next.js 16: request interception is `src/proxy.ts` (formerly middleware).
 - `src/services/n8n/n8n-client.ts`: a typed wrapper over the pinned n8n public API
-- `src/services/n8n/template/{base,facebook,ids,index}.ts`: workflow fragments + `renderWorkflow` (instagram/threads fragments come in Phase 4)
+- `src/services/n8n/template/{base,facebook,ids,index}.ts`: workflow fragments + `renderWorkflow` (Facebook text/photo + Instagram implemented in Phase 4a; threads fragment next)
 - `src/services/n8n/reconcile-core.ts` (pure, dependency-injected) + `reconcile.ts` (env-wired `reconcileWorkflow`): reconcile
 - `src/services/publishing/{dispatch,claim,results}.ts`
 - `src/lib/security/crypto.ts`: AES-GCM with key_version

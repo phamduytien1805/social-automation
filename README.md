@@ -76,6 +76,17 @@ After changing a node fragment bump `TEMPLATE_VERSION` in `src/services/n8n/temp
 user's workflow lazily, or run `--all`. `pnpm exec tsx scripts/n8n-live-verify.ts` is the manual live check against the
 real n8n (local Supabase; only `zz-test-` objects, all deleted afterwards).
 
+## Images + Instagram (Phase 4a)
+- The composer (Posts page) uploads one image straight from the browser to the private `post-media` bucket through a
+  signed upload URL (`POST /api/media/upload-url`, then `POST /api/media/finalize`; `DELETE /api/media/:id`). The
+  browser converts to JPEG (quality 0.9), caps the longest side at 1440 px, max 8 MB, and for Instagram enforces the
+  4:5 to 1.91:1 ratio (offers to pad with white).
+- "Connect Facebook Pages" now also lists each Page's linked Instagram account (@username); tick it to connect. It uses
+  the Page access token (Instagram API with Facebook Login). Disconnecting a Page also disconnects its Instagram account.
+- The workflow template is v2: Facebook text -> `/feed`, Facebook image -> `/photos`; Instagram -> container, poll,
+  `media_publish`, permalink. Existing users are upgraded automatically on their next publish (or `pnpm n8n:reconcile -- --all`).
+- Run `pnpm supabase migration up` locally (or push for hosted) for `20261213000001_phase4a_media.sql`.
+
 ## Layout
 - `supabase/migrations/` schema, RLS + grants, storage bucket (architecture.md §3)
 - `src/lib/env.ts` (schemas) / `env.server.ts` (server-only secrets), `src/lib/supabase/{client,server,admin,proxy}.ts`
