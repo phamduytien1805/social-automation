@@ -342,6 +342,14 @@
     //   "inactivity_timeout": "8h"
     // },
 
+    // Phase 7: passwordless only. Refuses any token whose amr contains "password" (see migration 20261216000001).
+    "hook": {
+      "custom_access_token": {
+        "enabled": true,
+        "uri": "pg-functions://postgres/public/reject_password_sessions"
+      }
+    },
+
     // This hook runs before a new user is created and allows developers to reject the request based on the incoming user object.
     // "hook": {
     //   "before_user_created": {

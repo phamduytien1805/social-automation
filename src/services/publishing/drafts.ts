@@ -7,6 +7,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { adminError } from "@/lib/supabase/admin-error";
 import { attachMedia, BUCKET } from "@/services/media/media";
 import { dispatchToN8n } from "./dispatch";
+import { log } from "@/lib/log";
 
 export const draftInputSchema = z.object({
   caption: z.string().max(10000),
@@ -36,7 +37,7 @@ export const rpcError = (r: string) => RPC_ERRORS[r] ?? "Something went wrong. P
 async function removeObjects(paths: string[]) {
   if (!paths.length) return;
   const { error } = await createAdminClient().storage.from(BUCKET).remove(paths);
-  if (error) console.error("[media] could not remove storage objects", error.message); // row is gone; orphan cleanup is Phase 7
+  if (error) log.error("[media] could not remove storage objects", error.message); // row is gone; the daily orphan cleanup removes it later
 }
 
 function parse(raw: DraftInput) {

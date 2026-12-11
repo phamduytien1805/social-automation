@@ -7,6 +7,7 @@
  * the workflow at it (PUT) -> delete the old one. Old ids are persisted in `retired_credential_ids` BEFORE
  * the workflow update and only removed after it, so a crash never leaves the workflow without credentials.
  */
+import { redactString } from "@/lib/redact";
 import { randomBytes, createHash } from "node:crypto";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { SecretBox } from "@/lib/security/secret-box";
@@ -78,7 +79,7 @@ export async function reconcileWorkflowWith(deps: ReconcileDeps, userId: string,
     // Never persist anything secret-like (messages should not contain any; this is belt and braces).
     let msg = err.message;
     for (const s of secretsSeen) if (s) msg = msg.split(s).join("[redacted]");
-    msg = msg.slice(0, 500);
+    msg = redactString(msg).slice(0, 500);
     await db.from("n8n_workflows").update({ last_reconcile_error: msg }).eq("user_id", userId);
     throw new ReconcileError(msg, err.code);
   } finally {

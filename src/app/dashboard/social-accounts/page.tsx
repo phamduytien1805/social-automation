@@ -1,3 +1,4 @@
+import { redactString } from "@/lib/redact";
 import { AtSign, Camera, ThumbsUp } from "lucide-react";
 
 const Facebook = ThumbsUp;
@@ -73,7 +74,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ e
                   {a.platform === "threads" && a.token_expires_at && a.status === "active" && <> · token expires {new Date(a.token_expires_at).toLocaleDateString("en-US")} (refreshed automatically)</>}
                 </CardDescription>
                 {typeof (a.metadata as Record<string, unknown> | null)?.status_message === "string" && a.status !== "active" && (
-                  <p className="text-sm text-destructive">{String((a.metadata as Record<string, unknown>).status_message)}</p>
+                  <p className="text-sm text-destructive">{redactString(String((a.metadata as Record<string, unknown>).status_message))}</p>
                 )}
               </CardHeader>
               <CardContent className="flex items-center justify-between gap-2">

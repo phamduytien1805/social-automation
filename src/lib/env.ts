@@ -24,6 +24,8 @@ const base64Key32 = z.string().refine(
 export const publicEnvSchema = z.object({
   NEXT_PUBLIC_SUPABASE_URL: z.url(),
   NEXT_PUBLIC_SUPABASE_ANON_KEY: z.string().min(1),
+  // Sentry DSNs are public by design. Unset = Sentry is completely off (Phase 7).
+  NEXT_PUBLIC_SENTRY_DSN: optionalUrl,
 });
 export type PublicEnv = z.infer<typeof publicEnvSchema>;
 
@@ -61,6 +63,12 @@ export const serverEnvSchema = z.object({
   INTERNAL_API_SECRET: optionalString,
   // Vercel Cron sends `Authorization: Bearer $CRON_SECRET` to /api/internal/cron/*; INTERNAL_API_SECRET is accepted too.
   CRON_SECRET: optionalString,
+  // Sentry (optional, Phase 7). Unset SENTRY_DSN = no events leave the server. The auth token / org / project are only
+  // read at BUILD time (next.config.ts) for source map upload; without the token the build skips the upload.
+  SENTRY_DSN: optionalUrl,
+  SENTRY_AUTH_TOKEN: optionalString,
+  SENTRY_ORG: optionalString,
+  SENTRY_PROJECT: optionalString,
 });
 export type ServerEnv = z.infer<typeof serverEnvSchema>;
 
@@ -85,5 +93,6 @@ export function getPublicEnv(): PublicEnv {
   return parsePublicEnv({
     NEXT_PUBLIC_SUPABASE_URL: process.env.NEXT_PUBLIC_SUPABASE_URL,
     NEXT_PUBLIC_SUPABASE_ANON_KEY: process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY,
+    NEXT_PUBLIC_SENTRY_DSN: process.env.NEXT_PUBLIC_SENTRY_DSN,
   });
 }

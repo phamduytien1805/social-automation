@@ -6,6 +6,7 @@ import { MagicLinkForm } from "./magic-link-form";
 
 const ERRORS: Record<string, string> = {
   oauth_start_failed: "Could not start Facebook login.",
+  password_disabled: "Password sign-in is disabled. Use Facebook or an email sign-in link.",
   auth_callback_failed: "Sign-in failed or the link has expired. Please try again.",
 };
 

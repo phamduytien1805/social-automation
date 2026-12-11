@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { getServerEnv } from "@/lib/env.server";
 import { isCronAuthorized } from "@/services/publishing/cron-auth";
 import { refreshThreadsTokens } from "@/services/threads/refresh.server";
+import { log } from "@/lib/log";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -12,7 +13,7 @@ async function handle(request: Request) {
   try {
     return NextResponse.json({ ok: true, ...(await refreshThreadsTokens()) });
   } catch (e) {
-    console.error("[cron refresh-tokens] failed:", e instanceof Error ? e.message : "unknown");
+    log.error("[cron refresh-tokens] failed:", e instanceof Error ? e.message : "unknown");
     return NextResponse.json({ error: "internal error" }, { status: 500 });
   }
 }

@@ -1,4 +1,5 @@
 import "server-only";
+import { safeErrorMessage } from "@/lib/redact";
 import { getServerEnv } from "@/lib/env.server";
 import { decryptSecret } from "@/lib/security/crypto";
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -78,7 +79,7 @@ export async function dispatchToN8n(
     try {
       await reconcile(userId);
     } catch (e) {
-      return fail(`Publishing setup failed: ${e instanceof Error ? e.message : "unknown error"}`);
+      return fail(`Publishing setup failed: ${safeErrorMessage(e)}`);
     }
     ({ wf, secrets } = await loadWorkflow(userId));
     if (!wf?.webhook_path || !secrets) return fail("Publishing setup failed: workflow was not created.");
@@ -104,6 +105,6 @@ export async function dispatchToN8n(
     if (!res.ok) throw new Error(`n8n webhook responded ${res.status}`);
     return { ok: true };
   } catch (e) {
-    return fail(`Dispatch to n8n failed: ${e instanceof Error ? e.message : "unknown error"}`);
+    return fail(`Dispatch to n8n failed: ${safeErrorMessage(e)}`);
   }
 }

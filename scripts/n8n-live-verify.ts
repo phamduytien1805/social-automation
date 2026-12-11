@@ -6,6 +6,7 @@
  * deleted in `finally` (also on failure). It never touches any other n8n object. Secrets are never printed.
  * Workflow executions triggered by the webhook calls will fail (the app URL is fake); that is expected.
  */
+import { safeErrorMessage } from "../src/lib/redact";
 import { randomBytes, randomUUID } from "node:crypto";
 import { config as loadEnv } from "dotenv";
 import { createClient } from "@supabase/supabase-js";
@@ -198,6 +199,6 @@ async function main() {
 }
 
 main().catch((e) => {
-  console.error(`Error: ${e instanceof Error ? e.message : "unknown error"}`);
+  console.error(`Error: ${safeErrorMessage(e)}`);
   process.exit(1);
 });

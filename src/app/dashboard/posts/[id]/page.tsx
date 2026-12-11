@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { LocalTime } from "@/components/local-time";
+import { redactString } from "@/lib/redact";
 import { PLATFORM_LABEL } from "@/lib/posts/format";
 import { canCancelTarget, canDeletePost, canMarkPublished, canRetry, canModifyScheduled, canRetryAnyway, failedCount, isEditableDraft, UNKNOWN_MESSAGE, type PostStatus, type TargetStatus } from "@/lib/posts/logic";
 import { createClient } from "@/lib/supabase/server";
@@ -133,7 +134,7 @@ export default async function Page({ params, searchParams }: { params: Promise<{
               {s === "unknown" ? (
                 <p role="alert" className="text-destructive">{UNKNOWN_MESSAGE}</p>
               ) : (
-                t.last_error && <p role="alert" className="text-destructive">{t.last_error}</p>
+                t.last_error && <p role="alert" className="text-destructive">{redactString(t.last_error)}</p>
               )}
               <p className="text-xs text-muted-foreground">Attempts: {t.attempt_count}{t.published_at && <> · Published <LocalTime iso={t.published_at} /></>}</p>
 
@@ -182,7 +183,7 @@ export default async function Page({ params, searchParams }: { params: Promise<{
                       <li key={a.id} className="rounded border p-2">
                         <span className="font-medium"><LocalTime iso={a.started_at} /></span> · {a.outcome ?? "in progress"}
                         {a.n8n_execution_id && <span className="text-muted-foreground"> · n8n execution {a.n8n_execution_id}</span>}
-                        {a.error && <p className="text-muted-foreground">{a.error}</p>}
+                        {a.error && <p className="text-muted-foreground">{redactString(a.error)}</p>}
                       </li>
                     ))}
                   </ul>

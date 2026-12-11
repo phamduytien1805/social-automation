@@ -1,3 +1,5 @@
+import { log } from "@/lib/log";
+import { redactString } from "@/lib/redact";
 /**
  * Threads long-lived tokens last 60 days and can be refreshed once they are >= 24 h old and not yet expired.
  * Dependency-injected (pure of server-only) so it is testable; `refresh.server.ts` wires env.
@@ -42,7 +44,7 @@ export async function refreshThreadsTokensWith(deps: RefreshDeps): Promise<Refre
   const changedUsers = new Set<string>();
 
   const markReconnect = async (id: string, userId: string, meta: Record<string, unknown>, message: string) => {
-    await db.from("social_accounts").update({ status: "needs_reconnect", metadata: { ...meta, status_message: message } as never }).eq("id", id);
+    await db.from("social_accounts").update({ status: "needs_reconnect", metadata: { ...meta, status_message: redactString(message) } as never }).eq("id", id);
     await db.from("social_account_secrets").delete().eq("social_account_id", id);
     changedUsers.add(userId);
     sum.needsReconnect++;
@@ -95,7 +97,7 @@ export async function refreshThreadsTokensWith(deps: RefreshDeps): Promise<Refre
       await deps.reconcile(u);
       sum.reconciledUsers++;
     } catch (e) {
-      console.error("[threads-refresh] reconcile failed:", e instanceof Error ? e.message : "unknown");
+      log.error("[threads-refresh] reconcile failed:", e instanceof Error ? e.message : "unknown");
     }
   }
   return sum;

@@ -5,6 +5,7 @@ import { tryReconcile } from "@/services/n8n/reconcile";
 import { connectThreadsAccount } from "@/services/social/accounts";
 import { THREADS_COOKIE_PATH, THREADS_STATE_COOKIE, verifyState } from "@/services/threads/oauth-state";
 import { getThreadsClient } from "@/services/threads/threads.server";
+import { log } from "@/lib/log";
 
 const enc = encodeURIComponent;
 const back = (msg: string) => relativeRedirect(`/dashboard/social-accounts?error=${enc(msg)}`);
@@ -36,7 +37,7 @@ export async function GET(request: NextRequest) {
     return finish(relativeRedirect("/dashboard/social-accounts?notice=" + enc(`Connected ${who}` + (setup.ok ? ". Publishing is ready." : ". Publishing setup failed, retrying automatically."))));
   } catch (e) {
     // Never log tokens; ThreadsError messages come from Meta and contain none.
-    console.error("[threads-connect] callback failed:", e instanceof Error ? `${e.name}: ${e.message}` : "unknown");
+    log.error("[threads-connect] callback failed:", e instanceof Error ? `${e.name}: ${e.message}` : "unknown");
     return finish(back("Could not complete the Threads connection. Make sure you accepted the Threads tester invite, then try again."));
   }
 }

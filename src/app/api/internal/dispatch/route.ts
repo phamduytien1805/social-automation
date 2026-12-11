@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { getServerEnv } from "@/lib/env.server";
 import { isCronAuthorized } from "@/services/publishing/cron-auth";
 import { runDispatchCycle } from "@/services/publishing/dispatch-due";
+import { log } from "@/lib/log";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -16,7 +17,7 @@ export async function POST(request: Request) {
   try {
     return NextResponse.json({ ok: true, ...(await runDispatchCycle()) });
   } catch (e) {
-    console.error("[dispatch] failed:", e instanceof Error ? e.message : "unknown");
+    log.error("[dispatch] failed:", e instanceof Error ? e.message : "unknown");
     return NextResponse.json({ error: "internal error" }, { status: 500 });
   }
 }

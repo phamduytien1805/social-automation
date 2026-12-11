@@ -3,6 +3,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { adminError } from "@/lib/supabase/admin-error";
 import { STUCK_AFTER_MINUTES } from "@/lib/posts/logic";
 import { dispatchToN8n } from "./dispatch";
+import { log } from "@/lib/log";
 
 /** Bound on posts claimed per call (each has a handful of targets); the rest is picked up by the next minute's call. */
 export const MAX_POSTS_PER_RUN = 50;
@@ -54,7 +55,7 @@ export async function runDispatchCycle(
       } catch (e) {
         // Targets stay `queued`; the sweeper marks them `unknown` after the stale threshold (never silently re-sent).
         summary.dispatch_failed++;
-        console.error("[dispatcher] dispatch threw:", e instanceof Error ? e.message : "unknown");
+        log.error("[dispatcher] dispatch threw:", e instanceof Error ? e.message : "unknown");
       }
     }),
   );

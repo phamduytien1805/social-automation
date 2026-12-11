@@ -259,8 +259,16 @@ isOneToOne: true
               "removed_paths": (string)[],"result": string
             }[]
                            },
+"list_orphan_media_objects":
+{ Args: { "p_limit"?: number,"p_older_than"?: string }; Returns: {
+              "name": string
+            }[]
+                           },
 "mark_target_published":
 { Args: { "p_target_id": string,"p_url": string,"p_user_id": string }; Returns: boolean
+                           },
+"mark_target_published_from_check":
+{ Args: { "p_target_id": string,"p_user_id": string }; Returns: boolean
                            },
 "publish_draft":
 { Args: { "p_dispatch_id": string,"p_expected_version"?: number,"p_post_id": string,"p_user_id": string }; Returns: {
@@ -269,6 +277,9 @@ isOneToOne: true
                            },
 "recompute_post_status":
 { Args: { "p_post_id": string }; Returns: string
+                           },
+"reject_password_sessions":
+{ Args: { "event": Json }; Returns: Json
                            },
 "release_n8n_reconcile_lock":
 { Args: { "p_token": string,"p_user_id": string }; Returns: undefined
@@ -297,6 +308,9 @@ isOneToOne: true
 { Args: { "p_older_than"?: string,"p_user_id": string }; Returns: {
               "post_id": string
             }[]
+                           },
+"trigger_cleanup":
+{ Args: Record<PropertyKey, never>; Returns: number
                            },
 "trigger_dispatch":
 { Args: Record<PropertyKey, never>; Returns: number

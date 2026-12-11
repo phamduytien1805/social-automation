@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
+import { redactString } from "@/lib/redact";
 import { PLATFORMS, type Overrides } from "@/lib/validation/composer";
 import { createClient } from "@/lib/supabase/server";
 import { createDraft, publishDraft, saveDraft, validateInputForPublish, type SaveMode } from "@/services/publishing/drafts";
@@ -18,7 +19,7 @@ async function currentUser() {
   return { supabase, user };
 }
 
-const to = (path: string, key: "notice" | "error", text: string): never => redirect(`${path}?${key}=${encodeURIComponent(text)}`);
+const to = (path: string, key: "notice" | "error", text: string): never => redirect(`${path}?${key}=${encodeURIComponent(redactString(text))}`);
 
 /**
  * Composer submit. intent "draft" saves as a draft (a scheduled post is unscheduled), "schedule" saves and schedules at

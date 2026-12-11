@@ -4,6 +4,8 @@ import { createSecretBox } from "@/lib/security/secret-box";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { getN8nClient } from "./get-client";
 import { reconcileWorkflowWith, ReconcileError, type ReconcileOptions, type ReconcileResult } from "./reconcile-core";
+import { log } from "@/lib/log";
+import { safeErrorMessage } from "@/lib/redact";
 
 export { ReconcileError, type ReconcileResult };
 
@@ -33,8 +35,8 @@ export async function tryReconcile(userId: string): Promise<{ ok: true } | { ok:
     await reconcileWorkflow(userId);
     return { ok: true };
   } catch (e) {
-    const error = e instanceof Error ? e.message : "unknown error";
-    console.error("[reconcile] failed:", error);
+    const error = safeErrorMessage(e);
+    log.error("[reconcile] failed:", error);
     return { ok: false, error };
   }
 }

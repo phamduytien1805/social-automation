@@ -4,6 +4,7 @@ import { createClient } from "@/lib/supabase/server";
 import { getGraphClient } from "@/services/meta/graph.server";
 import { CONNECT_STATE_COOKIE, verifyState } from "@/services/meta/oauth-state";
 import { createConnectSession, purgeExpiredConnectSessions } from "@/services/social/connect-sessions";
+import { log } from "@/lib/log";
 
 const back = (msg: string) => relativeRedirect(`/dashboard/social-accounts?error=${encodeURIComponent(msg)}`);
 
@@ -51,7 +52,7 @@ export async function GET(request: NextRequest) {
     return finish(relativeRedirect(`/dashboard/social-accounts/connect/facebook?session=${id}`));
   } catch (e) {
     // Never log tokens; GraphError messages come from Meta and contain none.
-    console.error("[facebook-connect] callback failed:", e instanceof Error ? `${e.name}: ${e.message}` : "unknown");
+    log.error("[facebook-connect] callback failed:", e instanceof Error ? `${e.name}: ${e.message}` : "unknown");
     return finish(back("Could not complete the Facebook connection. Please try again."));
   }
 }

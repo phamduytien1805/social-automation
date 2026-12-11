@@ -11,6 +11,7 @@
  * TOKEN_ENCRYPTION_KEY(+_VERSION) and APP_BASE_URL must match Vercel (the backend decrypts what this writes and
  * the workflow calls APP_BASE_URL). Prints only non-secret information.
  */
+import { safeErrorMessage } from "../src/lib/redact";
 import { config as loadEnv } from "dotenv";
 import { createClient } from "@supabase/supabase-js";
 import { parsePublicEnv, parseServerEnv } from "../src/lib/env";
@@ -80,7 +81,7 @@ async function main() {
       for (const w of r.warnings) console.log(`     ! ${w}`);
     } catch (e) {
       failed++;
-      console.log(`FAIL ${u.email}: ${e instanceof Error ? e.message : "unknown error"}`);
+      console.log(`FAIL ${u.email}: ${safeErrorMessage(e)}`);
     }
   }
   console.log(`\nDone: ${users.length - failed} ok, ${failed} failed.`);
@@ -88,6 +89,6 @@ async function main() {
 }
 
 main().catch((e) => {
-  console.error(`Error: ${e instanceof Error ? e.message : "unknown error"}`);
+  console.error(`Error: ${safeErrorMessage(e)}`);
   process.exit(1);
 });

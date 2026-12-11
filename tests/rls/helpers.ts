@@ -34,18 +34,22 @@ export interface TestUser {
 
 export async function createTestUser(label: string, metadata: Record<string, string> = {}): Promise<TestUser> {
   const email = `rls-${label}-${randomUUID()}@example.test`;
-  const password = `pw-${randomUUID()}`;
-  const { data, error } = await admin().auth.admin.createUser({
-    email,
-    password,
-    email_confirm: true,
-    user_metadata: metadata,
-  });
+  // No password: production blocks password sessions (Phase 7 Auth hook), so tests sign in like the app does,
+  // with an email OTP: admin generateLink (no email sent) + verifyOtp.
+  const { data, error } = await admin().auth.admin.createUser({ email, email_confirm: true, user_metadata: metadata });
   if (error || !data.user) throw error ?? new Error("createUser failed");
-  const client = anon();
-  const { error: signInErr } = await client.auth.signInWithPassword({ email, password });
-  if (signInErr) throw signInErr;
+  const client = await signInWithOtp(email);
   return { id: data.user.id, email, client };
+}
+
+/** Magic-link style sign-in without sending email: generateLink -> verifyOtp(token_hash). Returns a signed-in anon client. */
+export async function signInWithOtp(email: string): Promise<Db> {
+  const { data: link, error } = await admin().auth.admin.generateLink({ type: "magiclink", email });
+  if (error || !link.properties?.hashed_token) throw error ?? new Error("generateLink failed");
+  const client = anon();
+  const { error: vErr } = await client.auth.verifyOtp({ token_hash: link.properties.hashed_token, type: "magiclink" });
+  if (vErr) throw vErr;
+  return client;
 }
 
 export async function deleteTestUser(id: string) {
