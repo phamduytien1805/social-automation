@@ -258,10 +258,10 @@ describe.skipIf(!up)("RLS isolation (local Supabase)", () => {
       expect(asOther.error).not.toBeNull();
     });
 
-    it("bucket accepts JPEG only, max 8 MiB", async () => {
+    it("bucket accepts JPEG + MP4/MOV, max 50 MiB (images capped at 8 MiB in the app)", async () => {
       const b = await svc.storage.getBucket("post-media");
-      expect(b.data?.allowed_mime_types).toEqual(["image/jpeg"]);
-      expect(Number(b.data?.file_size_limit)).toBe(8 * 1024 * 1024);
+      expect([...(b.data?.allowed_mime_types ?? [])].sort()).toEqual(["image/jpeg", "video/mp4", "video/quicktime"]);
+      expect(Number(b.data?.file_size_limit)).toBe(50 * 1024 * 1024);
     });
 
     it("claim_dispatch stays service-role only", async () => {
