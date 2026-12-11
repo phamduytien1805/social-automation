@@ -47,6 +47,7 @@ describe.skipIf(!up)("reconcile (local Supabase + fake n8n)", () => {
     graphVersion: "v25.0",
     keyVersion: 1,
     lockWaitMs: 10_000,
+    retiredGraceMs: 0, // delete replaced credentials immediately (the grace period has its own test)
   });
   const reconcile = (u: TestUser, opts?: Parameters<typeof core.reconcileWorkflowWith>[2]) => core.reconcileWorkflowWith(deps(), u.id, opts);
   const connect = (u: TestUser, id: string, name: string, token: string) => accounts.connectFacebookPages(u.id, page(id, name, token), [id]);
@@ -336,6 +337,33 @@ describe.skipIf(!up)("reconcile (local Supabase + fake n8n)", () => {
     });
   });
 
+  it("replaced credentials are only deleted after the grace period (in-flight executions keep resolving them)", async () => {
+    const u = await mkUser("rcgrace");
+    await connect(u, "6001", "Gamma", "TOKEN-G1");
+    let clock = 1_700_000_000_000;
+    const withGrace = () => ({ ...deps(), retiredGraceMs: 15 * 60_000, now: () => clock });
+    const r1 = await core.reconcileWorkflowWith(withGrace(), u.id);
+    const oldCredId = postNodes(r1.workflowId)[0].credentials!.httpHeaderAuth.id;
+
+    await connect(u, "6001", "Gamma", "TOKEN-G2"); // token change => new credential, old one retired
+    const r2 = await core.reconcileWorkflowWith(withGrace(), u.id);
+    expect(r2).toMatchObject({ credentialsCreated: 1, credentialsDeleted: 0 });
+    expect(r2.warnings.join(" ")).toMatch(/grace period/);
+    expect(fake.credentials.has(oldCredId)).toBe(true); // still there for in-flight runs
+    expect(postNodes(r1.workflowId)[0].credentials!.httpHeaderAuth.id).not.toBe(oldCredId); // but no longer referenced
+    expect((await wfOf(u)).retired_credential_ids).toEqual([`${oldCredId}@${clock}`]);
+
+    clock += 5 * 60_000; // still inside the grace period
+    expect((await core.reconcileWorkflowWith(withGrace(), u.id)).credentialsDeleted).toBe(0);
+    expect(fake.credentials.has(oldCredId)).toBe(true);
+    expect((await wfOf(u)).retired_credential_ids).toHaveLength(1); // timestamp kept, not refreshed
+
+    clock += 11 * 60_000; // grace over: the next reconcile deletes it
+    expect((await core.reconcileWorkflowWith(withGrace(), u.id)).credentialsDeleted).toBe(1);
+    expect(fake.credentials.has(oldCredId)).toBe(false);
+    expect((await wfOf(u)).retired_credential_ids).toEqual([]);
+  });
+
   it("an Instagram account gets its own credential and branch; the Page token is the secret; disconnecting removes both", async () => {
     const u = await mkUser("rcig");
     const pg = { id: "7001", name: "IG Parent", access_token: "TOKEN-IG-PAGE", tasks: [], instagram_business_account_id: "17841000000007", instagram_username: "igboss", instagram_picture_url: null };
@@ -343,7 +371,7 @@ describe.skipIf(!up)("reconcile (local Supabase + fake n8n)", () => {
     const r1 = await reconcile(u);
     expect(r1).toMatchObject({ action: "created", accounts: 2, credentialsCreated: 4 });
     const names = nodesOf(r1.workflowId).map((n) => n.name);
-    expect(names).toContain("IG container 17841000000007");
+    expect(names).toContain("IG container image 17841000000007");
     expect(names).toContain("Photo to 7001");
     expect(names).toContain("Post to IG Parent (7001)");
     expect(JSON.stringify([...fake.workflows.values()])).not.toContain("TOKEN-IG-PAGE");

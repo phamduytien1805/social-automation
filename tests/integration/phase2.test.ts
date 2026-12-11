@@ -1,5 +1,6 @@
 import { randomBytes, randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { TEMPLATE_VERSION } from "@/services/n8n/template";
 import { admin, createTestUser, deleteTestUser, SERVICE_KEY, stackIsUp, URL_, ANON_KEY, type TestUser } from "../rls/helpers";
 
 const up = await stackIsUp();
@@ -36,7 +37,7 @@ describe.skipIf(!up)("Phase 2 integration (local Supabase)", () => {
     d[`cb${tag}`] = callback;
     const acc = await svc.from("social_accounts").insert({ user_id: u.id, platform: "facebook", platform_account_id: `pg-${tag}-${randomUUID()}`, display_name: `Page ${tag}` }).select().single();
     d[`acc${tag}`] = acc.data!.id;
-    expect((await svc.from("n8n_workflows").insert({ user_id: u.id, n8n_workflow_id: "wf", webhook_path: `p-${randomUUID()}`, template_version: 3 })).error).toBeNull();
+    expect((await svc.from("n8n_workflows").insert({ user_id: u.id, n8n_workflow_id: "wf", webhook_path: `p-${randomUUID()}`, template_version: TEMPLATE_VERSION })).error).toBeNull();
     expect((await svc.from("n8n_workflow_secrets").insert({
       user_id: u.id,
       webhook_secret_enc: crypto.encryptSecret(webhook, `webhook-secret:${u.id}`),
@@ -158,6 +159,31 @@ describe.skipIf(!up)("Phase 2 integration (local Supabase)", () => {
     const replay = await postResults(d.cbA, { results: [{ target_id: t1, status: "failed", error: "late" }] });
     expect((await replay.json()).results[0].applied).toBe(false);
     expect((await svc.from("post_targets").select("status").eq("id", t1).single()).data!.status).toBe("published");
+  });
+
+  it("results are idempotent for duplicate deliveries (n8n retries the report node): one attempt row, no state regression", async () => {
+    const q = await queued(A, d.accA, 2);
+    await getJob(d.cbA, q.dispatchId); // claim -> publishing
+    const [t1, t2] = q.targets;
+    const attemptsOf = async (t: string) => (await svc.from("publish_attempts").select("id, outcome").eq("target_id", t)).data!;
+
+    // published, delivered twice (same execution), then a conflicting duplicate of the same execution
+    const ok = { execution_id: "exec-dup-1", results: [{ target_id: t1, status: "published", platform_post_id: "9_9", permalink: "https://www.facebook.com/9_9" }] };
+    expect((await (await postResults(d.cbA, ok)).json()).results[0].applied).toBe(true);
+    expect((await (await postResults(d.cbA, ok)).json()).results[0].applied).toBe(false);
+    expect((await (await postResults(d.cbA, { execution_id: "exec-dup-1", results: [{ target_id: t1, status: "failed", error: "late" }] })).json()).results[0].applied).toBe(false);
+    expect(await attemptsOf(t1)).toHaveLength(1);
+    expect((await svc.from("post_targets").select("status, platform_post_id").eq("id", t1).single()).data).toMatchObject({ status: "published", platform_post_id: "9_9" });
+    expect((await svc.from("posts").select("status").eq("id", q.posts[0]).single()).data!.status).toBe("published");
+
+    // failed, then the target is retried (publishing again); a LATE duplicate of the old failure must not fail the new attempt
+    const bad = { execution_id: "exec-dup-2", results: [{ target_id: t2, status: "failed", error: "boom" }] };
+    expect((await (await postResults(d.cbA, bad)).json()).results[0].applied).toBe(true);
+    await svc.from("post_targets").update({ status: "publishing" }).eq("id", t2);
+    expect((await (await postResults(d.cbA, bad)).json()).results[0].applied).toBe(false);
+    expect((await svc.from("post_targets").select("status").eq("id", t2).single()).data!.status).toBe("publishing");
+    expect((await (await postResults(d.cbA, { execution_id: "exec-dup-3", results: [{ target_id: t2, status: "published", platform_post_id: "8_8" }] })).json()).results[0].applied).toBe(true);
+    expect((await attemptsOf(t2)).map((a) => a.outcome).sort()).toEqual(["failed", "success"]);
   });
 
   it("dispatch: POSTs the webhook with the decrypted secret and only { dispatch_id }", async () => {

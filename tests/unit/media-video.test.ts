@@ -100,9 +100,9 @@ const node = (n: string) => w.nodes.find((x) => x.name === n) as unknown as { na
 const conn = (n: string) => w.connections[n]?.main.map((o) => o.map((l) => l.node));
 const form = (n: string) => Object.fromEntries((node(n).parameters.bodyParameters?.parameters ?? []).map((p: { name: string; value: string }) => [p.name, p.value]));
 
-describe("template v4: structure", () => {
-  it("is version 4, deterministic, has unique names, valid links and no Code nodes", () => {
-    expect(TEMPLATE_VERSION).toBe(4);
+describe("template v5: structure", () => {
+  it("is version 5, deterministic, has unique names, valid links and no Code nodes", () => {
+    expect(TEMPLATE_VERSION).toBe(5);
     const again = renderWorkflow({ templateVersion: 4, appBaseUrl: "https://app.example.com", graphVersion: "v25.0", webhookPath: "abc", webhookCredId: "wh", callbackCredId: "cb", accounts: [...accounts].reverse() });
     expect(hashWorkflow(again)).toBe(hashWorkflow(w));
     const names = w.nodes.map((n) => n.name);

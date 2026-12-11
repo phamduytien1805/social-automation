@@ -18,8 +18,8 @@ describe("renderWorkflow Threads branch (template v4)", () => {
   const conn = (n: string) => w.connections[n]?.main.map((o) => o.map((l) => l.node));
   const params = (n: string) => Object.fromEntries(node(n).parameters.bodyParameters!.parameters.map((p) => [p.name, p.value]));
 
-  it("is version 4, deterministic and order independent; FB/IG nodes are unchanged by adding Threads", () => {
-    expect(TEMPLATE_VERSION).toBe(4);
+  it("is version 5, deterministic and order independent; FB/IG nodes are unchanged by adding Threads", () => {
+    expect(TEMPLATE_VERSION).toBe(5);
     expect(hashWorkflow(renderWorkflow(input([th, ig, fb])))).toBe(hashWorkflow(w));
     expect(hashWorkflow(w)).not.toBe(hashWorkflow(renderWorkflow(input([fb, ig]))));
     const without = renderWorkflow(input([fb, ig]));

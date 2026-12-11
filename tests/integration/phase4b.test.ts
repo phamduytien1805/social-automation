@@ -22,6 +22,7 @@ Object.assign(process.env, {
   TOKEN_ENCRYPTION_KEY_VERSION: "1",
   APP_BASE_URL: "https://app.example.test",
   N8N_API_KEY: "fake-key",
+  N8N_RETIRED_CREDENTIAL_GRACE_SECONDS: "0", // these tests expect replaced credentials to disappear at once
   THREADS_APP_ID: "th-app",
   THREADS_APP_SECRET: APP_SECRET,
   INTERNAL_API_SECRET: "internal-secret-0123456789",

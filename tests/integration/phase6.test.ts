@@ -1,5 +1,6 @@
 import { randomBytes, randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { TEMPLATE_VERSION } from "@/services/n8n/template";
 import { admin, ANON_KEY, createTestUser, deleteTestUser, SERVICE_KEY, stackIsUp, URL_, type TestUser } from "../rls/helpers";
 
 const up = await stackIsUp();
@@ -71,7 +72,7 @@ describe.skipIf(!up)("Phase 6 integration (scheduling, dispatcher, trigger)", ()
     A = await createTestUser("p6ia");
     B = await createTestUser("p6ib");
     for (const u of [A, B]) {
-      await svc.from("n8n_workflows").insert({ user_id: u.id, n8n_workflow_id: "wf", webhook_path: `p-${randomUUID()}`, template_version: 3 });
+      await svc.from("n8n_workflows").insert({ user_id: u.id, n8n_workflow_id: "wf", webhook_path: `p-${randomUUID()}`, template_version: TEMPLATE_VERSION });
       await svc.from("n8n_workflow_secrets").insert({
         user_id: u.id,
         webhook_secret_enc: crypto.encryptSecret("whsecret", `webhook-secret:${u.id}`),
@@ -365,9 +366,12 @@ describe.skipIf(!up)("Phase 6 integration (scheduling, dispatcher, trigger)", ()
   });
 
   // ---- trigger ----
-  it("trigger_dispatch is a silent no-op when the Vault secrets are missing", async () => {
+  it("trigger_dispatch without Vault secrets returns null (cron must not error) but records the reason on the heartbeat", async () => {
     const r = await svc.rpc("trigger_dispatch");
     expect(r.error).toBeNull();
     expect(r.data).toBeNull();
+    const hb = await svc.from("system_heartbeats").select("last_error, last_error_at").eq("name", "dispatcher").single();
+    expect(hb.data!.last_error).toMatch(/Vault secrets/);
+    expect(hb.data!.last_error_at).not.toBeNull();
   });
 });
