@@ -2,6 +2,7 @@ import "server-only";
 import { encryptSecret, keyVersionOf } from "@/lib/security/crypto";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { adminError } from "@/lib/supabase/admin-error";
+import { VIDEO_PERMISSION } from "@/services/meta/graph";
 import type { ConnectPayload } from "./connect-sessions";
 
 async function saveSecret(db: ReturnType<typeof createAdminClient>, userId: string, accountId: string, token: string) {
@@ -43,7 +44,12 @@ export async function connectFacebookPages(userId: string, payload: ConnectPaylo
       platform: "facebook",
       platform_account_id: page.id,
       display_name: page.name,
-      metadata: { tasks: page.tasks ?? [], instagram_business_account_id: page.instagram_business_account_id ?? null },
+      metadata: {
+        tasks: page.tasks ?? [],
+        instagram_business_account_id: page.instagram_business_account_id ?? null,
+        // true/false when /me/permissions was readable at connect, null = unknown. false => "reconnect needed for video".
+        can_publish_video: payload.granted_permissions ? payload.granted_permissions.includes(VIDEO_PERMISSION) : null,
+      },
     });
     await saveSecret(db, userId, id, page.access_token);
     pages++;

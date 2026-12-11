@@ -15,7 +15,8 @@ export const PAGE_SCOPES = [
   "pages_show_list",
   "pages_read_engagement",
   "pages_manage_posts",
-  "business_management",
+  "publish_video", // required to publish Facebook videos (added after the audit, 2026-12-11)
+  "business_management", // kept on purpose: Pages owned by a Business Manager need it
   "instagram_basic",
   "instagram_content_publish",
 ] as const;
@@ -76,6 +77,10 @@ const accountsResponse = z.object({
 });
 export type FacebookPage = z.infer<typeof pageSchema>;
 
+const permissionsResponse = z.object({ data: z.array(z.object({ permission: z.string(), status: z.string() }).loose()) });
+/** Permission needed to publish Facebook videos; stored per account at connect time (metadata.can_publish_video). */
+export const VIDEO_PERMISSION = "publish_video";
+
 const igProfileSchema = z.object({ id: z.string().optional(), username: z.string().optional(), profile_picture_url: z.string().optional() }).loose();
 export interface InstagramProfile {
   username: string | null;
@@ -130,6 +135,17 @@ export function createGraphClient(cfg: GraphConfig) {
         return { username: r.username ?? null, pictureUrl: r.profile_picture_url ?? null };
       } catch {
         return { username: null, pictureUrl: null };
+      }
+    },
+    /** Permissions currently granted to the app by this user token (`GET /me/permissions`). Null when it cannot be read. */
+    async listGrantedPermissions(userToken: string): Promise<string[] | null> {
+      try {
+        const u = new URL(`${base}/me/permissions`);
+        u.searchParams.set("access_token", userToken);
+        const r = await get(u.toString(), permissionsResponse);
+        return r.data.filter((p) => p.status === "granted").map((p) => p.permission);
+      } catch {
+        return null;
       }
     },
     /** All Pages the user granted (follows paging). Page tokens derived from a long-lived user token do not expire. */

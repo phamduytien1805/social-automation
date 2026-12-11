@@ -30,9 +30,11 @@ export async function GET(request: NextRequest) {
     const short = await client.exchangeCode(code, redirectUri);
     const long = await client.exchangeLongLived(short);
     const pages = await client.listPages(long);
+    const granted = await client.listGrantedPermissions(long);
     if (pages.length === 0) return finish(back("No Facebook Pages were granted. Select at least one Page in the dialog."));
     await purgeExpiredConnectSessions(user.id);
     const id = await createConnectSession(user.id, {
+      granted_permissions: granted,
       pages: await Promise.all(
         pages.map(async (p) => {
           const igId = p.instagram_business_account?.id ?? null;

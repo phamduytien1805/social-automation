@@ -17,6 +17,8 @@ const payloadSchema = z.object({
       instagram_picture_url: z.string().nullable().default(null),
     }),
   ),
+  /** Permissions granted at connect time (`/me/permissions`); null/absent = could not be read. */
+  granted_permissions: z.array(z.string()).nullable().default(null),
 });
 export type ConnectPayload = z.input<typeof payloadSchema>;
 type ParsedPayload = z.output<typeof payloadSchema>;
