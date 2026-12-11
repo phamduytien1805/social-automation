@@ -76,6 +76,28 @@ export function checkStoredObject(ext: MediaExt, facts: { mimetype?: string; siz
   return null;
 }
 
+/** Per-user cap on the total size of stored post media (sum of post_media.size_bytes). Personal-use app: generous but bounded. */
+export const USER_STORAGE_QUOTA_BYTES = 2 * 1024 * 1024 * 1024;
+/** Bytes fetched from the start of an uploaded object to verify its real format. */
+export const MAGIC_BYTES_LENGTH = 16;
+
+/** Returns an error message when adding `addBytes` would exceed the quota, else null. */
+export function checkStorageQuota(usedBytes: number, addBytes: number, quota = USER_STORAGE_QUOTA_BYTES): string | null {
+  return usedBytes + addBytes > quota ? `Storage limit reached (${Math.round(quota / 1024 ** 3)} GB). Delete unused media and try again.` : null;
+}
+
+/**
+ * Verifies the file header against the declared extension (the browser-supplied mimetype is not trustworthy):
+ * JPEG starts with FF D8 FF; MP4/MOV have an `ftyp` box at offset 4. Returns an error message or null.
+ */
+export function checkMagicBytes(ext: MediaExt, head: Uint8Array): string | null {
+  if (KIND_BY_EXT[ext] === "image") {
+    return head.length >= 3 && head[0] === 0xff && head[1] === 0xd8 && head[2] === 0xff ? null : "The file is not a valid JPEG image";
+  }
+  const ok = head.length >= 8 && head[4] === 0x66 && head[5] === 0x74 && head[6] === 0x79 && head[7] === 0x70; // "ftyp"
+  return ok ? null : "The file is not a valid MP4 or MOV video";
+}
+
 /** Image-only facts schema (kept for the browser pre-check and existing tests). */
 export const storedObjectSchema = z.object({
   mimetype: z.literal(MEDIA_MIME, { error: "Only JPEG images are accepted" }),

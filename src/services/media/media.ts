@@ -1,9 +1,12 @@
 import "server-only";
 import { randomUUID } from "node:crypto";
 import {
+  checkMagicBytes,
+  checkStorageQuota,
   checkStoredObject,
   finalizeBodySchema,
   KIND_BY_EXT,
+  MAGIC_BYTES_LENGTH,
   MAX_IMAGE_BYTES,
   MAX_VIDEO_BYTES,
   MEDIA_PATH_RE,
@@ -28,11 +31,39 @@ export class MediaError extends Error {
   }
 }
 
+/** Total bytes of the user's stored media (rows with an unknown size count as 0). Personal scale: one small query. */
+async function storageUsedBytes(userId: string): Promise<number> {
+  const { data, error } = await createAdminClient().from("post_media").select("size_bytes").eq("user_id", userId);
+  if (error) throw adminError("load storage usage", error);
+  return (data ?? []).reduce((sum, r) => sum + Number(r.size_bytes ?? 0), 0);
+}
+
+/** First bytes of a stored object via a short-lived signed URL and a Range request (reads at most MAGIC_BYTES_LENGTH bytes even if the range is ignored). */
+async function readHead(path: string): Promise<Uint8Array> {
+  const { data, error } = await createAdminClient().storage.from(BUCKET).createSignedUrl(path, 60);
+  if (error || !data) throw adminError("sign object for header check", error);
+  const res = await fetch(data.signedUrl, { headers: { Range: `bytes=0-${MAGIC_BYTES_LENGTH - 1}` }, signal: AbortSignal.timeout(10_000) });
+  if (!res.ok || !res.body) throw new Error(`header read failed (${res.status})`);
+  const reader = res.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let n = 0;
+  while (n < MAGIC_BYTES_LENGTH) {
+    const { done, value } = await reader.read();
+    if (done || !value) break;
+    chunks.push(value);
+    n += value.length;
+  }
+  await reader.cancel().catch(() => undefined);
+  return Buffer.concat(chunks).subarray(0, MAGIC_BYTES_LENGTH);
+}
+
 /** Server-chosen path `{user_id}/{uuid}.{jpg|mp4|mov}` + a signed upload token. The browser uploads directly to Storage. */
 export async function createUploadUrl(userId: string, body: unknown = {}) {
   const parsed = uploadUrlBodySchema.safeParse(body ?? {});
   if (!parsed.success) throw new MediaError(parsed.error.issues[0]?.message ?? "Invalid upload request");
   const { kind, ext } = parsed.data;
+  const quotaProblem = checkStorageQuota(await storageUsedBytes(userId), 0);
+  if (quotaProblem) throw new MediaError(quotaProblem, 413);
   const path = `${userId}/${randomUUID()}.${ext}`;
   const { data, error } = await createAdminClient().storage.from(BUCKET).createSignedUploadUrl(path);
   if (error || !data) throw adminError("create signed upload url", error);
@@ -40,7 +71,8 @@ export async function createUploadUrl(userId: string, body: unknown = {}) {
 }
 
 /**
- * Verify the uploaded object (owner prefix, exists, right mimetype for its extension, size <= 8 MB image / 50 MB video)
+ * Verify the uploaded object (owner prefix, exists, right mimetype for its extension, size <= 8 MB image / 50 MB video,
+ * magic bytes of the first 16 bytes, per-user storage quota)
  * and record it with its media type (and, for videos, the browser-reported duration). Invalid uploads are removed.
  */
 export async function finalizeMedia(userId: string, body: unknown) {
@@ -66,6 +98,20 @@ export async function finalizeMedia(userId: string, body: unknown) {
   if (problem) {
     await db.storage.from(BUCKET).remove([b.path]);
     throw new MediaError(problem);
+  }
+  // Cheap content check: the declared type must match the real header, and the user must stay within the storage quota.
+  let headProblem: string | null;
+  try {
+    headProblem = checkMagicBytes(ext, await readHead(b.path));
+  } catch (e) {
+    // Fail closed but keep the object: the browser can retry finalize.
+    if (e instanceof Error && !/^header read failed/.test(e.message)) throw e;
+    throw new MediaError("Could not verify the uploaded file. Please try again.", 502);
+  }
+  const quotaProblem = headProblem ? null : checkStorageQuota(await storageUsedBytes(userId), meta.size ?? 0);
+  if (headProblem || quotaProblem) {
+    await db.storage.from(BUCKET).remove([b.path]);
+    throw new MediaError((headProblem ?? quotaProblem)!, quotaProblem ? 413 : 400);
   }
   const { data, error } = await db
     .from("post_media")
