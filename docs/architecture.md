@@ -28,6 +28,8 @@ The PRD says to clone a static template and "assign credential IDs to the corres
 - Steps like "create, then check, then clone" leave half-finished state behind when something fails.
 
 **Fix:** build each user's workflow from data on every change, and push it with `PUT`.
+
+> **Implemented in Phase 3** (`src/services/n8n/reconcile-core.ts`, `reconcile.ts`, `template/`; operator CLI `pnpm n8n:reconcile`). Differences from the sketch below: per-user serialization is a lease lock (`acquire_n8n_reconcile_lock` RPC, lock columns on `n8n_workflows`) because an advisory lock cannot span the HTTP calls; credential changes use the C2 create-new / PUT / delete-old fallback with the old ids persisted in `n8n_workflows.retired_credential_ids`; a token change is detected via `n8n_credentials.token_fingerprint` (sha256). Verified live on n8n 1.123.106: `PUT` on an ACTIVE workflow keeps it active and re-registers the webhook, no deactivate/activate needed. The Phase 2 manual steps (register script, template import, hand wiring) are **superseded** and removed.
 ```
 reconcileWorkflow(userId):
   accounts = active social_accounts + their n8n credential ids
@@ -144,8 +146,8 @@ daily cron ─► refresh Threads tokens ─► update n8n credential ─► rec
 - **UI (decision 2026-12-10):** shadcn/ui (`src/components/ui/`, `src/lib/utils.ts`), dark/light via `next-themes`.
 - Next.js 16: request interception is `src/proxy.ts` (formerly middleware).
 - `src/services/n8n/n8n-client.ts`: a typed wrapper over the pinned n8n public API
-- `src/services/n8n/template/{base,facebook,instagram,threads}.ts`: workflow fragments
-- `src/services/n8n/reconcile.ts`: `renderWorkflow` + `reconcileWorkflow`
+- `src/services/n8n/template/{base,facebook,ids,index}.ts`: workflow fragments + `renderWorkflow` (instagram/threads fragments come in Phase 4)
+- `src/services/n8n/reconcile-core.ts` (pure, dependency-injected) + `reconcile.ts` (env-wired `reconcileWorkflow`): reconcile
 - `src/services/publishing/{dispatch,claim,results}.ts`
 - `src/lib/security/crypto.ts`: AES-GCM with key_version
 - `app/api/internal/{dispatch,jobs/[id],results}/route.ts`

@@ -16,7 +16,7 @@
 |---|---|
 | 1. Foundation | done (unverified: real Facebook login, hosted Supabase, n8n stack not deployed; see Phase 1 section) |
 | 2. Walking skeleton (FB text via hand-built workflow) | done (pending e2e: no real Facebook/n8n round trip yet; see Phase 2 section) |
-| 3. Provisioning (reconcile) | not started |
+| 3. Provisioning (reconcile) | done (pending e2e on production; live n8n API behaviour verified, see Phase 3 section) |
 | 4. Instagram + Threads | not started |
 | 5. Composer + media + Publish Now | not started |
 | 6. Scheduling | not started |
@@ -131,14 +131,16 @@ scaffold; db schema/RLS/storage; app (env, supabase, auth, crypto, unit tests); 
 
 ## Phase 2 (Walking skeleton: FB Page text post via n8n): done (pending e2e)
 
+> **Superseded by Phase 3:** the manual steps below (register script, template import, hand wiring) and `n8n/templates/`, `scripts/n8n-register-user.ts`, `pnpm n8n:register` no longer exist. Users only connect Pages and publish; the backend provisions n8n automatically.
+
 ### Built
 - **Env**: `META_CONNECT_CONFIG_ID`, `META_GRAPH_VERSION` (default `v25.0`), `N8N_BASIC_AUTH_USER/PASSWORD` (all optional in the schema; services throw clear errors when missing).
 - **Migrations** `20261211000001_phase2.sql` (`social_connect_sessions`: RLS on, no policies, no grants; RPC `claim_dispatch(p_user_id, p_dispatch_id)`, security definer, service role only, atomic `queued -> publishing`, returns target_id/post_id/platform/social_account_id/platform_account_id/caption/attempt_count) and `20261211000002_n8n_webhook_credential_kind.sql` (adds kind `webhook` to `n8n_credentials`, one per user). Types regenerated.
 - **n8n client** `src/services/n8n/n8n-client.ts` (pure factory; Zod; basic auth + API key; no secrets in errors): create httpHeaderAuth credential, delete credential (404 = ok), get workflow. `get-client.ts` wires env.
 - **Facebook connect** (`src/services/meta/{graph,graph.server,oauth-state}.ts`, `src/app/api/social/facebook/{connect,callback}`): CSRF state in httpOnly/Lax/10 min cookie `<userId>.<state>` scoped to `/api/social/facebook`; dialog with `config_id` (or `scope` fallback) + `response_type=code`; code -> user token -> long-lived (`fb_exchange_token`) -> `/me/accounts?fields=id,name,access_token,tasks,instagram_business_account` (follows paging) -> encrypted payload in `social_connect_sessions` (15 min, AAD-bound to the session id) -> `/dashboard/social-accounts/connect/facebook?session=`. Selection page + server actions upsert `social_accounts` (+ encrypted page token in `social_account_secrets`, AAD `social-account:<id>`), delete the session. Instagram business account ids are only stored in `social_accounts.metadata` / the session (not connected). Disconnect = `disconnected`, secret deleted, n8n credential deleted (failure only produces a warning).
 - **Internal API**: `GET /api/internal/jobs/[dispatchId]` (claim), `POST /api/internal/results`; auth = `Authorization: Bearer <callback secret>` -> sha256 -> `n8n_workflow_secrets` (user id never taken from the body). Results update only the caller's `publishing` targets, insert `publish_attempts`, call `recompute_post_status`; Graph code 190 -> account `needs_reconnect`. `src/services/publishing/{dispatch,claim,results,error,internal-auth,auth-header}.ts`. Dispatch POSTs `N8N_BASE_URL/webhook/<path>` with `Authorization: Bearer <webhook secret>`, body `{dispatch_id}`, 10 s timeout; no workflow or webhook failure => still-queued targets become `failed` with a clear error ("Workflow not provisioned..." / "Dispatch to n8n failed: ...").
-- **Register script** `scripts/n8n-register-user.ts` (`pnpm n8n:register`, uses `tsx`, added as devDependency). Idempotent: keeps webhook path and secrets, replaces per-Page credentials every run (create new -> switch DB row -> delete old), `--rotate` regenerates secrets; prints only credential ids/names, webhook path and wiring steps. Webhook secret stored encrypted (AAD `webhook-secret:<uid>`), callback secret as sha256 hash + encrypted copy (AAD `callback-secret:<uid>`). Credential value format: header `Authorization`, value `Bearer <secret|page token>`.
-- **Template** `n8n/templates/phase2-facebook-text.json` + `n8n/templates/README.md`: Webhook(headerAuth, onReceived) -> Load job -> Split Targets -> Is this Page? -> Post to Page (HTTP POST `/{page}/feed`, `neverError` so Graph's error body is passed on, onError continue) -> Report result; false branch -> Report no credential. One Page per workflow copy.
+- **Register script (removed in Phase 3)** `scripts/n8n-register-user.ts` (`pnpm n8n:register`, uses `tsx`, added as devDependency). Idempotent: keeps webhook path and secrets, replaces per-Page credentials every run (create new -> switch DB row -> delete old), `--rotate` regenerates secrets; prints only credential ids/names, webhook path and wiring steps. Webhook secret stored encrypted (AAD `webhook-secret:<uid>`), callback secret as sha256 hash + encrypted copy (AAD `callback-secret:<uid>`). Credential value format: header `Authorization`, value `Bearer <secret|page token>`.
+- **Template (removed in Phase 3)** `n8n/templates/phase2-facebook-text.json` + `n8n/templates/README.md`: Webhook(headerAuth, onReceived) -> Load job -> Split Targets -> Is this Page? -> Post to Page (HTTP POST `/{page}/feed`, `neverError` so Graph's error body is passed on, onError continue) -> Report result; false branch -> Report no credential. One Page per workflow copy.
 - **UI**: Social Accounts cards + Connect/Reconnect/Disconnect; Posts page: Quick text post card + recent posts with per-target status/error/link. Added shadcn `badge`, `textarea`.
 - **Tests**: unit `tests/unit/phase2.test.ts` (state/CSRF, dialog URL, bearer parsing, Zod schemas, Graph error mapping, mocked Graph and n8n clients, env). Integration `tests/integration/phase2.test.ts` (`pnpm test:integration`, also in CI): callback auth, concurrent double claim -> one winner and a repeat returns empty, tenant isolation (B cannot claim/report A's targets), results -> partial_published + attempts + needs_reconnect + replay ignored, dispatch (fake fetch, failure, unprovisioned), connect sessions encryption/owner/expiry/RLS, connect/reconnect/disconnect incl. n8n credential delete, and the register script run as a real subprocess against a fake n8n HTTP server (idempotency, `--rotate`, no secrets in output).
 
@@ -180,3 +182,65 @@ Meta docs checked via WebFetch: Graph versions page lists v26.0 (2026-07-29) as 
 - GitHub "Deploy n8n" workflow ran successfully (setup step 5b verified); CI is green on GitHub.
 - User is adding `N8N_BASIC_AUTH_USER/PASSWORD` and `META_CONNECT_CONFIG_ID` to `.env.local` and Vercel.
 - Multi-user: other people can use the app only if added as Testers in BOTH Meta apps ("Social Login" for sign-in, "Social Publisher" for Page/IG/Threads), accept the invites, and are admins of their own Page. Each user gets their own n8n workflow + credentials (`pnpm n8n:register` per user). Opening it to the public needs Meta App Review + Live mode (out of scope, personal use).
+
+
+---
+
+## Phase 3 (Automatic per-user n8n provisioning / reconcile): done (pending e2e on production)
+
+### Built
+- **Renderer** `src/services/n8n/template/{base,facebook,ids,index}.ts`: `renderWorkflow({templateVersion, appBaseUrl, graphVersion, webhookPath, webhookCredId, callbackCredId, accounts[, workflowName]})` -> deterministic n8n JSON (stable node ids derived by sha1, accounts sorted by id, canonical-JSON sha256 via `hashWorkflow`). Webhook (POST, headerAuth, onReceived) -> Load job -> Split targets -> Switch "Route by account" (one rule/output per account on `social_account_id`, fallback = last output) -> "Post to <name> (<pageId>)" (URL embeds that branch's own Page id, its own credential, continue on error, `neverError`) -> Report result (`$execution.id`); fallback -> Report no credential. Zero accounts: no Switch, Split -> Report no credential. `TEMPLATE_VERSION = 1`.
+- **Migration** `20261212000001_phase3_reconcile.sql`: `n8n_credentials.token_fingerprint`; `n8n_workflows.retired_credential_ids / lock_token / lock_expires_at`; RPCs `acquire_n8n_reconcile_lock(user, ttl)` / `release_n8n_reconcile_lock(user, token)` (security definer, service role only). Types regenerated.
+- **n8n client** gained `createWorkflow / updateWorkflow (PUT) / activateWorkflow / deactivateWorkflow / deleteWorkflow`.
+- **Reconcile** `reconcile-core.ts` (pure, dependency-injected; used by the CLI and tests) and `reconcile.ts` (`reconcileWorkflow(userId, {force, rotateSecrets})`, `tryReconcile` never throws). Under a per-user lease lock (others wait up to 30 s, lease 120 s): ensure workflow row + webhook path, ensure webhook/callback secrets (same storage/AAD as the Phase 2 script, so existing ones are adopted), ensure credentials by sha256 fingerprint (changed -> create new, old id goes to `retired_credential_ids` BEFORE the update), non-active/removed accounts' credentials retired and row deleted, render, GET remote (404 -> recreate), PUT only when the hash/template version differs (or `force`), activate if inactive, save id/hash/version/`last_reconciled_at`, clear error, then delete retired credentials (failures stay in the list and are retried; reported as warnings). Failure -> `last_reconcile_error` (500 chars, known secrets redacted) + typed `ReconcileError` (`lock_timeout|db|n8n|config`). Accounts with an unsafe Page id or without a stored token are skipped with a warning.
+- **Triggers**: after Page selection, disconnect, and via a Retry button (reconnect goes through the same selection page). If reconcile fails the action still succeeds and the notice says "Publishing setup failed, retrying automatically". **Dispatch self-heal** (`dispatchToN8n(userId, dispatchId, fetch?, reconcile?)`): reconcile first if there is no workflow/secrets, `last_reconcile_error` is set or `template_version` is outdated; a 404 from the webhook triggers one forced reconcile + retry; failures fail the queued targets with "Publishing setup failed: ...".
+- **UI** Social Accounts: "Publishing setup: Ready / Setting up / Failed" card (failed shows the error) with a "Retry setup" button (server action -> reconcile). State derived in `setup-state.ts` / `status.ts`.
+- **Operator CLI** `pnpm n8n:reconcile -- --email <e> | --all [--force] [--rotate-secrets]` (`scripts/n8n-reconcile.ts`); prints Supabase + n8n + app hosts first; no secrets. `scripts/n8n-register-user.ts`, `n8n/templates/*` and `pnpm n8n:register` deleted.
+- **Diagnostics fix**: new `src/lib/supabase/admin-error.ts` (`adminError(action, err)` -> `store connect session failed (PGRST205 ...)`, also `console.error`s). Applied to connect sessions, account save/disconnect, claim, results (an update error used to be treated as "not applied"; it now throws), callback auth lookup (logged), failQueued, quick-post creation. Production's earlier "Could not store connect session" is most likely the hosted migration `20261211000001_phase2.sql` not yet applied (table `social_connect_sessions` missing); with this change the log shows the PostgREST code (PGRST205 / 42P01 would confirm).
+- **Tests**: unit `phase3-render` (determinism incl. account order, one branch per account + fallback, zero accounts, injected base URL/graph version/path/credentials, valid connections) and `phase3-misc` (adminError, setup state); RLS: lock RPCs service-role only, lease exclusive; integration `reconcile.test.ts` against a fake n8n (`tests/helpers/fake-n8n.ts`) + local Supabase: first run creates, second is a no-op (no mutating calls), add Page -> branch + credential, token change -> create, PUT, then DELETE old (order asserted), disconnect -> branch + credential removed (also to zero accounts), missing remote workflow recreated / inactive reactivated, 6 concurrent reconciles -> exactly one workflow and 3 credentials, error recorded (truncated, no token) and recovered, adoption of a Phase 2 hand-wired workflow (same id, same webhook path, same callback secret hash, legacy credentials replaced and deleted), operator CLI subprocess, dispatch self-heal (no workflow, error flag, outdated template, reconcile failure, 404 -> forced reconcile + retry). Phase 2 integration tests updated (register-script test removed; disconnect no longer talks to n8n).
+
+### Verified (2026-12-11, Node 22, local Supabase up)
+| Command | Result |
+|---|---|
+| `pnpm typecheck` | pass |
+| `pnpm lint` | pass |
+| `pnpm test` | pass, 35 unit tests |
+| `pnpm test:rls` | pass, 20 tests |
+| `pnpm test:integration` | pass, 19 tests |
+| `pnpm build` | pass |
+| `pnpm exec tsx scripts/n8n-live-verify.ts` (real n8n, local Supabase) | all 16 checks PASS, 0 cleanup failures, no `zz-test` workflow left |
+
+### Live n8n 1.123.106 observations (https://n8n.brewthings.dev, real API)
+- `POST /credentials` (type `httpHeaderAuth`, data `{name,value}`) -> 200 with id, name, type, createdAt, updatedAt, isManaged, isGlobal. `GET /credentials/schema/httpHeaderAuth` = `{name, value}`. No credential update endpoint (create new / delete old, as designed). Deleting an unreferenced credential -> 200; deleting an unknown one -> 404 (client treats as done).
+- `POST /workflows` needs `{name, nodes, connections, settings}` (no `active`, no extra top-level keys); creates INACTIVE. Response has id (string), active, nodes, versionId, activeVersionId, isArchived, etc.
+- Before activation `POST /webhook/<path>` -> 404 "not registered". `POST /workflows/{id}/activate` -> 200 `active:true`; then webhook with the correct `Authorization: Bearer <secret>` -> 200 `{"message":"Workflow was started"}`; wrong header -> **403**, missing header -> **403** ("Authorization data is wrong!"), not 401.
+- `PUT /workflows/{id}` on an ACTIVE workflow -> 200, stays `active:true`, the webhook keeps working immediately; no deactivate/activate needed (reconcile still activates if a GET says inactive). `PUT` on an inactive workflow keeps it inactive. `POST /deactivate` -> `active:false`, webhook back to 404.
+- `GET /workflows/<unknown>` -> 404 `{"message":"Not Found"}`.
+- n8n replaces the credential `name` inside nodes with the credential's real name on read, so the remote JSON never equals the rendered JSON: change detection therefore uses the stored `rendered_hash`, not a remote diff (consequence: manual edits in the n8n UI are not detected unless `--force`).
+- The Switch v3 node JSON (rules with `outputKey`/`renameOutput`, `fallbackOutput: extra`) was accepted by the API; whether the Switch routes correctly at run time was NOT exercised (executions call a fake app URL and fail, by design).
+- Webhook paths are random hex (`webhook_path`), only the workflow/credential names carry the `zz-test` prefix.
+
+### Not verified
+- A real execution end to end (Load job -> Switch -> Graph post -> Report result) and Meta calls: no real Facebook round trip yet. Node parameter shapes were accepted by n8n's API but the Switch/HTTP behaviour at run time and the `$('Split targets').item` pairing across a Switch were never run.
+- Hosted Supabase (migration, CLI against hosted), Vercel runtime; the Next.js server actions/UI were compiled and unit-tested at service level, not clicked in a browser.
+- If the process dies between creating an n8n credential and saving its id, that one credential is orphaned in n8n (named `sp-<user8>-...`); harmless, delete by hand.
+
+### Deviations / decisions
+- Lock is a lease in `n8n_workflows` (not `pg_advisory_xact_lock`, which cannot span HTTP calls); concurrent callers wait, then see a no-op.
+- `reconcile-core.ts` split from `reconcile.ts` so the CLI/tests avoid `server-only`.
+- Reconnect has no separate trigger: it is the same Page-selection step as connect.
+- Secret rotation is available only through the CLI (`--rotate-secrets`); there is no automatic rotation.
+- Disconnect no longer deletes the n8n credential itself; reconcile does (after the workflow no longer references it).
+- `n8n/templates/` was deleted outright (no README left).
+- Name prefix `sp` for n8n objects (`sp-<user8>-webhook|callback|fb-<pageId>`, workflow `sp-<user8> Social Publisher`); configurable (`namePrefix`) for tests.
+
+### Phase 2 leftovers on production
+- If you already ran `pnpm n8n:register` on hosted and hand-wired a workflow: just run reconcile (connect/disconnect/Retry or the CLI). It ADOPTS that workflow id (content replaced in place, same webhook path and secrets) and replaces the old credentials with fingerprinted ones; the old credentials are deleted afterwards. You never need to touch it again.
+- If you only created an empty or hand-wired workflow in n8n but never ran the register script, reconcile ignores it and creates its own; delete the manual one in the n8n UI.
+
+### User steps to test on production
+1. `git push` (Vercel deploys; the `db-migrate` workflow applies `20261211000001`, `20261211000002` and `20261212000001` to hosted Supabase; check the Actions run is green, otherwise run `pnpm supabase db push --remote` yourself).
+2. Vercel env must include (Production): `META_APP_ID/SECRET`, `META_CONNECT_CONFIG_ID`, `N8N_BASE_URL`, `N8N_API_KEY`, `N8N_BASIC_AUTH_USER/PASSWORD`, `APP_BASE_URL=https://social.brewthings.dev` (embedded into the workflow), optional `META_GRAPH_VERSION`.
+3. In the app: Social Accounts > Connect Facebook Pages > pick Page(s). Expect "Connected N Pages. Publishing is ready." and the "Publishing setup: Ready" card. (If the connect step still fails, the Vercel log now contains the PostgREST code, e.g. `store connect session failed (PGRST205 ...)`.)
+4. Posts > Quick text post > Publish now. Expect `publishing` -> `published` with a View link. If it fails: the target error text, n8n executions of the `sp-<id> Social Publisher` workflow, Vercel logs.
+5. Optional: `pnpm n8n:reconcile -- --email <you>` from your machine (hosted Supabase env, see README) to re-render without the UI.

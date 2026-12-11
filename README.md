@@ -48,23 +48,33 @@ Meta app setup for Facebook login:
 | `pnpm typecheck` | `next typegen` + `tsc --noEmit` |
 | `pnpm lint` | ESLint |
 | `pnpm test` | Unit tests (crypto, env, validation); no services needed |
-| `pnpm test:integration` | Phase 2 integration tests (claim/results/tenant checks, connect sessions, register script against a fake n8n) on the local Supabase stack |
-| `pnpm n8n:register -- --email <e> --workflow-id <id> [--rotate]` | Operator script: per-user n8n wiring (see below) |
+| `pnpm test:integration` | Integration tests on the local Supabase stack: claim/results/tenant checks, connect sessions, reconcile against a fake n8n server (create/no-op/rotate/disconnect/recreate/concurrency), dispatch self-heal, operator CLI |
+| `pnpm n8n:reconcile -- --email <e>` / `-- --all` (`--force`, `--rotate-secrets`) | Operator CLI: run the n8n reconcile (template upgrades, repairs); prints the Supabase and n8n hosts first |
 | `pnpm test:rls` | RLS integration tests against the local Supabase stack (skips with a message if it is not running) |
 
-## Facebook Pages + n8n (Phase 2)
+## Facebook Pages + n8n (Phase 2 env)
 Extra env (see `.env.example`): `META_APP_ID/SECRET` (the Page+Instagram app, NOT the login app), `META_CONNECT_CONFIG_ID`
 (Facebook Login for Business configuration: user access token with pages_show_list, pages_read_engagement,
 pages_manage_posts, business_management, instagram_basic, instagram_content_publish; unset = plain `scope` fallback),
 `META_GRAPH_VERSION` (default `v25.0`), `N8N_BASE_URL`, `N8N_API_KEY`, `N8N_BASIC_AUTH_USER/PASSWORD` (Caddy basic auth).
 Add `<APP_BASE_URL>/api/social/facebook/callback` to the Meta app's Valid OAuth Redirect URIs.
 
-`pnpm n8n:register -- --email <user> --workflow-id <n8n workflow id>` (operator, Phase 2 manual wiring; Phase 3 automates it)
-generates the per-user webhook/callback secrets, creates the n8n credentials and prints the webhook path and wiring steps.
-**It targets whatever Supabase `.env.local` or the process env points at.** For the Vercel end-to-end test run it against
-HOSTED Supabase with the same `TOKEN_ENCRYPTION_KEY` as Vercel, e.g.
-`NEXT_PUBLIC_SUPABASE_URL=https://<ref>.supabase.co SUPABASE_SERVICE_ROLE_KEY=... TOKEN_ENCRYPTION_KEY=... pnpm n8n:register -- --email you@x.com --workflow-id <id>`.
-Workflow template and import steps: `n8n/templates/README.md`.
+## Automatic n8n provisioning (Phase 3)
+Users never touch n8n. Connecting/disconnecting/reconnecting a Facebook Page runs `reconcileWorkflow(userId)`
+(`src/services/n8n/reconcile.ts`), which generates the per-user secrets, creates/rotates the n8n credentials, renders the
+user's workflow from code (`src/services/n8n/template/`: Webhook -> Load job -> Split -> Switch per Page -> Post to Page
+-> Report result) and creates/updates + activates it in n8n. Publishing also self-heals: if the workflow is missing,
+failed to reconcile or the template is outdated, dispatch reconciles first. The Social Accounts page shows the setup
+state (ready / setting up / failed + Retry).
+
+Operator CLI (template upgrades, repairs, adopting a Phase 2 manual setup):
+`pnpm n8n:reconcile -- --email you@x.com` or `-- --all`. **It targets whatever Supabase `.env.local` or the process env
+points at** (hosts are printed first). For production use hosted Supabase + the SAME `TOKEN_ENCRYPTION_KEY` and
+`APP_BASE_URL` as Vercel, e.g.
+`NEXT_PUBLIC_SUPABASE_URL=https://<ref>.supabase.co SUPABASE_SERVICE_ROLE_KEY=... TOKEN_ENCRYPTION_KEY=... APP_BASE_URL=https://social.brewthings.dev pnpm n8n:reconcile -- --all`.
+After changing a node fragment bump `TEMPLATE_VERSION` in `src/services/n8n/template/index.ts`; dispatch then re-renders each
+user's workflow lazily, or run `--all`. `pnpm exec tsx scripts/n8n-live-verify.ts` is the manual live check against the
+real n8n (local Supabase; only `zz-test-` objects, all deleted afterwards).
 
 ## Layout
 - `supabase/migrations/` schema, RLS + grants, storage bucket (architecture.md §3)
