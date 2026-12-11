@@ -32,7 +32,7 @@ Mark each [x] when the user confirms. Phase 2 starts when all are done.
 - [x] 5. n8n on VPS (infra/n8n/README.md): HTTPS up, owner account created, API key created, smoke curls pass, N8N_ENCRYPTION_KEY backed up
 - [x] 5b. GitHub Actions secrets/vars configured (production env) and first CI run green
 - [x] 6. `.env.local` filled (Meta, Threads, n8n)
-- Record here (non-secret): Vercel domain = ?, n8n domain = n8n.brewthings.dev, Threads separate app = no (same app as Page+IG)
+- Record here (non-secret): Vercel domain = https://social.brewthings.dev, n8n domain = n8n.brewthings.dev, Threads separate app = no (same app as Page+IG)
 
 ## Log
 - 2026-12-11: Setup finished: n8n owner account + API key created; N8N_BASE_URL/N8N_API_KEY in .env.local and Vercel; backup cron; GitHub `production` env secrets (VPS_*, var N8N_HOST) using deploy key `deploykey/n8n_deploy`; repo pushed. **Phase 2 started** (Sonnet agent).
@@ -167,10 +167,16 @@ Meta docs checked via WebFetch: Graph versions page lists v26.0 (2026-07-29) as 
 - Posts are created through the admin client after checking the user's own active accounts (RLS forbids users writing `queued` targets).
 
 ### User steps for the first real end-to-end test on Vercel
-1. Meta app (Page+Instagram app, Development mode): Facebook Login for Business > Configurations > create one with user access token and permissions pages_show_list, pages_read_engagement, pages_manage_posts, business_management, instagram_basic, instagram_content_publish. Copy its id. Add `https://<vercel-domain>/api/social/facebook/callback` (and `http://127.0.0.1:3001/api/social/facebook/callback` for local) to Valid OAuth Redirect URIs. The Facebook user must be an app Tester/admin and an admin of the Page.
-2. Vercel env (Production): `META_APP_ID`, `META_APP_SECRET`, `META_CONNECT_CONFIG_ID`, optionally `META_GRAPH_VERSION`, `N8N_BASE_URL`, `N8N_API_KEY`, `N8N_BASIC_AUTH_USER`, `N8N_BASIC_AUTH_PASSWORD`; `APP_BASE_URL` = the Vercel origin. Push `main` so the db-migrate workflow applies both new migrations to hosted Supabase; redeploy.
+1. Meta app (Page+Instagram app, Development mode): Facebook Login for Business > Configurations > create one with user access token and permissions pages_show_list, pages_read_engagement, pages_manage_posts, business_management, instagram_basic, instagram_content_publish. Copy its id. Add `https://social.brewthings.dev/api/social/facebook/callback` (and `http://127.0.0.1:3001/api/social/facebook/callback` for local) to Valid OAuth Redirect URIs. The Facebook user must be an app Tester/admin and an admin of the Page.
+2. Vercel env (Production): `META_APP_ID`, `META_APP_SECRET`, `META_CONNECT_CONFIG_ID`, optionally `META_GRAPH_VERSION`, `N8N_BASE_URL`, `N8N_API_KEY`, `N8N_BASIC_AUTH_USER`, `N8N_BASIC_AUTH_PASSWORD`; `APP_BASE_URL` = `https://social.brewthings.dev`. Push `main` so the db-migrate workflow applies both new migrations to hosted Supabase; redeploy.
 3. In the deployed app: Social Accounts > Connect Facebook Pages > pick the Page(s).
 4. In n8n create an empty workflow and note its id; import `n8n/templates/phase2-facebook-text.json` into it.
 5. From your machine, against HOSTED Supabase with the same TOKEN_ENCRYPTION_KEY as Vercel: `NEXT_PUBLIC_SUPABASE_URL=<hosted url> SUPABASE_SERVICE_ROLE_KEY=<hosted service role> TOKEN_ENCRYPTION_KEY=<same as Vercel> TOKEN_ENCRYPTION_KEY_VERSION=1 pnpm n8n:register -- --email <your login email> --workflow-id <id>` (`.env.local` must have N8N_*; BASIC_AUTH too).
-6. Wire the workflow as printed / per `n8n/templates/README.md` (webhook path + webhook credential, callback credential and your app origin in the three app HTTP nodes, Page id in "Is this Page?", Page credential in "Post to Page"), save, activate.
+6. Wire the workflow as printed / per `n8n/templates/README.md` (webhook path + webhook credential, callback credential and `https://social.brewthings.dev` in the three app HTTP nodes (URLs `https://social.brewthings.dev/api/internal/jobs/{{...}}` and `/api/internal/results`), Page id in "Is this Page?", Page credential in "Post to Page"), save, activate.
 7. Posts > Quick text post > Publish now. Expect target `publishing` -> `published` with a View link. If it fails: check n8n executions, the target's error text, and Vercel logs.
+
+### Notes from the user (2026-12-11)
+- Production app domain: **https://social.brewthings.dev** (APP_BASE_URL on Vercel). Page-connect redirect URI: `https://social.brewthings.dev/api/social/facebook/callback`.
+- GitHub "Deploy n8n" workflow ran successfully (setup step 5b verified); CI is green on GitHub.
+- User is adding `N8N_BASIC_AUTH_USER/PASSWORD` and `META_CONNECT_CONFIG_ID` to `.env.local` and Vercel.
+- Multi-user: other people can use the app only if added as Testers in BOTH Meta apps ("Social Login" for sign-in, "Social Publisher" for Page/IG/Threads), accept the invites, and are admins of their own Page. Each user gets their own n8n workflow + credentials (`pnpm n8n:register` per user). Opening it to the public needs Meta App Review + Live mode (out of scope, personal use).

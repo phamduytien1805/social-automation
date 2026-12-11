@@ -21,7 +21,7 @@ Supports ONE Facebook Page per workflow copy. Each target whose Page id differs 
    - **Webhook** node: Path = the `webhook path` printed by the script. Authentication = Header Auth,
      credential `sp-<uid8>-webhook`.
    - **Load job**, **Report result**, **Report no credential**: replace `APP_BASE_URL` in the URL with your
-     app origin (e.g. `https://your-app.vercel.app`) and pick Header Auth credential `sp-<uid8>-callback`.
+     app origin (production: `https://social.brewthings.dev`, so e.g. `https://social.brewthings.dev/api/internal/results`) and pick Header Auth credential `sp-<uid8>-callback`.
    - **Is this Page?**: replace `REPLACE_WITH_PAGE_ID` with the Facebook Page id.
    - **Post to Page**: Header Auth credential `sp-<uid8>-fb-<PAGE_ID>`. The Graph version in the URL (v25.0)
      should match `META_GRAPH_VERSION`.
