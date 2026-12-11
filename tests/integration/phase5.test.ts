@@ -150,7 +150,7 @@ describe.skipIf(!up)("Phase 5 integration (drafts, retry, mark-published, sweepe
     expect(await postStatus(bad.postId)).toBe("draft");
 
     const noImg = (await drafts.createDraft(A.id, { caption: "hi", accountIds: [acc.ig], mediaId: null })) as { postId: string };
-    expect(await drafts.publishDraft(A.id, noImg.postId, dispatchOk)).toMatchObject({ ok: false, error: "Instagram needs an image." });
+    expect(await drafts.publishDraft(A.id, noImg.postId, dispatchOk)).toMatchObject({ ok: false, error: "Instagram needs at least one image or video." });
 
     const good = (await drafts.createDraft(A.id, { caption: long, accountIds: [acc.fb, acc.th], overrides: { threads: "short" }, mediaId: null })) as { postId: string };
     expect(await drafts.publishDraft(B.id, good.postId, dispatchOk)).toMatchObject({ ok: false });

@@ -5,6 +5,9 @@
  *  - Instagram: `GET /{ig-container-id}?fields=status_code` -> EXPIRED | ERROR | FINISHED | IN_PROGRESS | PUBLISHED.
  *  - Threads:   `GET /{container-id}?fields=status,error_message` -> same five values; error_message only with ERROR.
  *    (Threads host/version `graph.threads.com/v1.0` is taken from the docs' example requests.)
+ * Carousel / Reels / video containers use the same two endpoints: the id stored on the target is always the PARENT container
+ * (carousel, reel, or Threads video), which is what the n8n template reports as platform_container_id, so this check
+ * needs no change for multi-image or video posts.
  * Assumed (not documented): the error shape for a container that no longer exists (we treat HTTP 404, or a Graph error
  * with code 100, as "not found"); that neither API exposes the media id/permalink of a PUBLISHED container (the docs
  * only return the media id from the publish call), so the URL is left empty.

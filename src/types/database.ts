@@ -73,14 +73,14 @@ isOneToOne: true
                   ]
                 },"post_media": {
                   Row: {
-                    "created_at": string,"height": number | null,"id": string,"mime_type": string,"position": number,"post_id": string | null,"size_bytes": number | null,"storage_path": string,"user_id": string,"width": number | null
+                    "created_at": string,"duration_ms": number | null,"height": number | null,"id": string,"media_type": string,"mime_type": string,"position": number,"post_id": string | null,"size_bytes": number | null,"storage_path": string,"user_id": string,"width": number | null
                   }
                   ComputedFields: never
                   Insert: {
-                    "created_at"?: string,"height"?: number | null,"id"?: string,"mime_type": string,"position"?: number,"post_id"?: string | null,"size_bytes"?: number | null,"storage_path": string,"user_id": string,"width"?: number | null
+                    "created_at"?: string,"duration_ms"?: number | null,"height"?: number | null,"id"?: string,"media_type"?: string,"mime_type": string,"position"?: number,"post_id"?: string | null,"size_bytes"?: number | null,"storage_path": string,"user_id": string,"width"?: number | null
                   }
                   Update: {
-                    "created_at"?: string,"height"?: number | null,"id"?: string,"mime_type"?: string,"position"?: number,"post_id"?: string | null,"size_bytes"?: number | null,"storage_path"?: string,"user_id"?: string,"width"?: number | null
+                    "created_at"?: string,"duration_ms"?: number | null,"height"?: number | null,"id"?: string,"media_type"?: string,"mime_type"?: string,"position"?: number,"post_id"?: string | null,"size_bytes"?: number | null,"storage_path"?: string,"user_id"?: string,"width"?: number | null
                   }
                   Relationships: [
                     {
@@ -289,13 +289,18 @@ isOneToOne: true
               "target_id": string
             }[]
                            },
+"set_post_media":
+{ Args: { "p_media_ids": (string)[],"p_post_id": string,"p_user_id": string }; Returns: {
+              "ok": boolean,"removed_paths": (string)[]
+            }[]
+                           },
 "save_draft":
 { Args: { "p_account_ids": (string)[],"p_caption": string,"p_expected_version": number,"p_media_id": string,"p_overrides": Json,"p_post_id": string,"p_user_id": string }; Returns: {
               "new_version": number,"removed_paths": (string)[],"result": string
             }[]
                            },
 "save_post":
-{ Args: { "p_account_ids": (string)[],"p_caption": string,"p_due_at"?: string,"p_expected_version": number,"p_media_id": string,"p_mode": string,"p_overrides": Json,"p_post_id": string,"p_timezone"?: string,"p_user_id": string }; Returns: {
+{ Args: { "p_account_ids": (string)[],"p_caption": string,"p_due_at"?: string,"p_expected_version": number,"p_media_ids": (string)[],"p_mode": string,"p_overrides": Json,"p_post_id": string,"p_timezone"?: string,"p_user_id": string } | { "p_account_ids": (string)[],"p_caption": string,"p_due_at"?: string,"p_expected_version": number,"p_media_id": string,"p_mode": string,"p_overrides": Json,"p_post_id": string,"p_timezone"?: string,"p_user_id": string }; Returns: {
               "new_version": number,"removed_paths": (string)[],"result": string
             }[]
                            },

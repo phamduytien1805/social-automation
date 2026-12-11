@@ -89,8 +89,8 @@ describe("composer validation with per-platform overrides", () => {
   });
   it("Instagram needs an image and respects its limits; errors are deduplicated", () => {
     const errs = validateComposer({ caption: "", overrides: {}, hasImage: false, platforms: ["facebook", "instagram", "threads"] });
-    expect(errs.filter((e) => e === "Write a caption or add an image.")).toHaveLength(1);
-    expect(validateComposer({ caption: "x", overrides: {}, hasImage: false, platforms: ["instagram"] })).toContain("Instagram needs an image.");
+    expect(errs.filter((e) => e === "Write a caption or add an image or video.")).toHaveLength(1);
+    expect(validateComposer({ caption: "x", overrides: {}, hasImage: false, platforms: ["instagram"] })).toContain("Instagram needs at least one image or video.");
     const tags = Array.from({ length: 31 }, (_, i) => `#t${i}`).join(" ");
     expect(validateComposer({ caption: "x", overrides: { instagram: tags }, hasImage: true, platforms: ["instagram"] }).join()).toMatch(/at most 30 hashtags/);
   });

@@ -1,14 +1,19 @@
 /**
- * Threads fragment (Bearer = the account's long-lived Threads token; host graph.threads.com, /v1.0):
- *   POST /{id}/threads (media_type TEXT|IMAGE, text, image_url) -> container id
- *   Wait 30 s -> GET /{container}?fields=status,error_message
+ * Threads fragment (Bearer = the account's long-lived Threads token; host graph.threads.com, /v1.0). Shapes by `media`:
+ *   none     -> POST /{id}/threads (media_type=TEXT, text)
+ *   1 image  -> media_type=IMAGE, image_url, text
+ *   1 video  -> media_type=VIDEO, video_url, text
+ *   2+ items -> per item POST /{id}/threads (is_carousel_item=true, media_type=IMAGE|VIDEO, image_url|video_url), poll each
+ *               child (status) until FINISHED, then media_type=CAROUSEL, children=id1,id2,..., text
+ * Then (all shapes) on the PARENT container: Wait 30 s (Meta's recommendation) -> GET /{container}?fields=status,error_message
  *   FINISHED -> POST /{id}/threads_publish (creation_id) -> GET /{media}?fields=permalink -> report
- *   IN_PROGRESS -> up to 2 more 10 s waits; ERROR / EXPIRED / still in progress -> "TH report failed"
- * Every failure path reports the container id when the container exists (C5). Node names use only the numeric id.
+ *   IN_PROGRESS -> more 10 s waits until ~290 s after the container was created (video processing; time based via a
+ *                  "started" stamp, because targets of different shapes reach the loop in different runs)
+ *   ERROR / EXPIRED / still in progress after that -> "TH report failed"
+ * Every failure path reports the parent container id when the container exists (C5). Node names use only the numeric id.
  */
-import { credRef, postJson, type N8nNode } from "./base";
-import { hasImageNode } from "./facebook";
-import { stableId } from "./ids";
+import { type N8nNode } from "./base";
+import { carouselChildren, lnk, makeKit, safe, TARGET, x, type Conn } from "./kit";
 
 export interface ThreadsAccount {
   socialAccountId: string;
@@ -21,151 +26,133 @@ export interface ThreadsAccount {
 export const THREADS_HOST = "https://graph.threads.com/v1.0";
 export const FIRST_WAIT_SECONDS = 30;
 export const RETRY_WAIT_SECONDS = 10;
-export const MAX_RETRY_WAITS = 2;
+/** Parent container: total time budget since creation (Meta: poll once a minute for at most 5 minutes). */
+export const POLL_BUDGET_MS = 290_000;
+/** Carousel children: seconds between checks and number of checks. */
+export const CHILD_WAIT_SECONDS = 10;
+export const CHILD_MAX_CHECKS = 30;
 
 export const thNames = (a: ThreadsAccount) => {
-  const id = a.platformAccountId;
+  const k = makeKit("TH", a, "", "");
   return {
-    hasImage: `TH has image ${id}`,
-    containerText: `TH container text ${id}`,
-    containerImage: `TH container image ${id}`,
-    containerOk: `TH container ok ${id}`,
-    wait: `TH wait ${id}`,
-    waitMore: `TH wait more ${id}`,
-    status: `TH status ${id}`,
-    finished: `TH finished ${id}`,
-    processing: `TH processing ${id}`,
-    publish: `TH publish ${id}`,
-    published: `TH published ${id}`,
-    permalink: `TH permalink ${id}`,
-    reportOk: `TH report ok ${id}`,
-    reportFail: `TH report failed ${id}`,
+    entry: k.name("is text"),
+    isText: k.name("is text"),
+    isSingle: k.name("is single"),
+    isVideo: k.name("is video"),
+    containerText: k.name("container text"),
+    containerImage: k.name("container image"),
+    containerVideo: k.name("container video"),
+    containerCarousel: k.name("container carousel"),
+    containerOk: k.name("container ok"),
+    started: k.name("started"),
+    wait: k.name("wait"),
+    waitMore: k.name("wait more"),
+    status: k.name("status"),
+    finished: k.name("finished"),
+    processing: k.name("processing"),
+    publish: k.name("publish"),
+    published: k.name("published"),
+    permalink: k.name("permalink"),
+    reportOk: k.name("report ok"),
+    reportFail: k.name("report failed"),
   };
 };
-
-type Conn = Record<string, { main: { node: string; type: "main"; index: number }[][] }>;
-const l = (node: string) => ({ node, type: "main" as const, index: 0 });
 
 export function threadsBranch(
   a: ThreadsAccount,
   o: { appBaseUrl: string; callbackCredId: string; splitName: string; y: number },
 ): { nodes: N8nNode[]; connections: Conn } {
+  const k = makeKit("TH", a, o.appBaseUrl, o.callbackCredId);
   const n = thNames(a);
   const id = a.platformAccountId;
   const y = o.y;
-  const x = (i: number) => 880 + i * 220;
   const container = `$('${n.containerOk}').item.json.id`;
-  const target = `$('${o.splitName}').item.json.target_id`;
-  const seed = (key: string) => `${key}:${a.socialAccountId}`;
-
-  const ifNode = (key: string, name: string, leftValue: string, op: "exists" | "equals" | "bool", pos: [number, number], right = ""): N8nNode => ({
-    id: stableId(`node:th-${seed(key)}`),
-    name,
-    type: "n8n-nodes-base.if",
-    typeVersion: 2.2,
-    position: pos,
-    parameters: {
-      conditions: {
-        options: { caseSensitive: true, leftValue: "", typeValidation: "loose", version: 2 },
-        conditions: [
-          {
-            id: stableId(`cond:th-${seed(key)}`),
-            leftValue,
-            rightValue: right,
-            operator: op === "exists" ? { type: "string", operation: "exists", singleValue: true } : op === "equals" ? { type: "string", operation: "equals" } : { type: "boolean", operation: "true", singleValue: true },
-          },
-        ],
-        combinator: "and",
-      },
-      options: {},
-    },
+  const target = TARGET(o.splitName);
+  const create = `${THREADS_HOST}/${id}/threads`;
+  const children = carouselChildren(k, {
+    y: y + 480,
+    createUrl: create,
+    statusUrlFor: (idExpr) => `${THREADS_HOST}/{{ ${idExpr} }}?fields=status,error_message`,
+    statusField: "status",
+    childBody: "={{ $json.media.type === 'video' ? { is_carousel_item: true, media_type: 'VIDEO', video_url: $json.media.url } : { is_carousel_item: true, media_type: 'IMAGE', image_url: $json.media.url } }}",
+    waitSeconds: CHILD_WAIT_SECONDS,
+    maxChecks: CHILD_MAX_CHECKS,
   });
 
-  const http = (key: string, name: string, method: "GET" | "POST", url: string, params: { name: string; value: string }[], pos: [number, number]): N8nNode => ({
-    id: stableId(`node:th-${seed(key)}`),
-    name,
-    type: "n8n-nodes-base.httpRequest",
-    typeVersion: 4.2,
-    position: pos,
-    parameters: {
-      method,
-      url,
-      authentication: "genericCredentialType",
-      genericAuthType: "httpHeaderAuth",
-      ...(params.length ? { sendBody: true, contentType: "form-urlencoded", specifyBody: "keypair", bodyParameters: { parameters: params } } : {}),
-      options: { response: { response: { neverError: true } } },
-    },
-    credentials: credRef(a.credentialId),
-    onError: "continueRegularOutput",
-  });
-
-  const wait = (key: string, name: string, seconds: number, pos: [number, number]): N8nNode => ({
-    id: stableId(`node:th-${seed(key)}`),
-    name,
-    type: "n8n-nodes-base.wait",
-    typeVersion: 1.1,
-    position: pos,
-    webhookId: stableId(`wait:${key}:${a.socialAccountId}`),
-    parameters: { resume: "timeInterval", amount: seconds, unit: "seconds" },
-  });
-
-  const report = (key: string, name: string, body: string, pos: [number, number]): N8nNode => ({
-    id: stableId(`node:th-${seed(key)}`),
-    name,
-    type: "n8n-nodes-base.httpRequest",
-    typeVersion: 4.2,
-    position: pos,
-    parameters: { url: `${o.appBaseUrl}/api/internal/results`, ...postJson(body) },
-    credentials: credRef(o.callbackCredId),
-  });
+  const failError =
+    "$json.error || ($json.appended_child_id && $json.appended_child_id.includes('FAILED') ? ($json.appended_child_error.find(e => e) || 'Threads could not create one of the carousel items.') : null)" +
+    " || ($json.appended_child_status ? 'Threads carousel item status: ' + $json.appended_child_status.join(', ') : null)" +
+    " || ($json.status ? 'Threads container status: ' + $json.status + ($json.error_message ? ' (' + $json.error_message + ')' : '') : 'The Threads request failed')";
 
   const nodes: N8nNode[] = [
-    hasImageNode(n.hasImage, `th-has-image:${a.socialAccountId}`, [x(0), y]),
-    http("container-image", n.containerImage, "POST", `${THREADS_HOST}/${id}/threads`, [
+    k.ifNode("is text", "={{ ($json.media || []).length === 0 }}", "bool", [x(0), y]),
+    k.ifNode("is single", "={{ $json.media.length === 1 }}", "bool", [x(1), y + 120]),
+    k.ifNode("is video", "={{ $json.media[0].type === 'video' }}", "bool", [x(2), y + 120]),
+    k.http("container text", "POST", create, [
+      { name: "media_type", value: "TEXT" },
+      { name: "text", value: "={{ $json.caption }}" },
+    ], [x(3), y]),
+    k.http("container image", "POST", create, [
       { name: "media_type", value: "IMAGE" },
       { name: "image_url", value: "={{ $json.media[0].url }}" },
       { name: "text", value: "={{ $json.caption }}" },
-    ], [x(1), y]),
-    http("container-text", n.containerText, "POST", `${THREADS_HOST}/${id}/threads`, [
-      { name: "media_type", value: "TEXT" },
+    ], [x(3), y + 240]),
+    k.http("container video", "POST", create, [
+      { name: "media_type", value: "VIDEO" },
+      { name: "video_url", value: "={{ $json.media[0].url }}" },
       { name: "text", value: "={{ $json.caption }}" },
-    ], [x(1), y + 120]),
-    ifNode("container-ok", n.containerOk, "={{ $json.id }}", "exists", [x(2), y]),
-    wait("wait", n.wait, FIRST_WAIT_SECONDS, [x(3), y]),
-    wait("wait-more", n.waitMore, RETRY_WAIT_SECONDS, [x(3), y + 160]),
-    http("status", n.status, "GET", `=${THREADS_HOST}/{{ ${container} }}?fields=status,error_message`, [], [x(4), y]),
-    ifNode("finished", n.finished, "={{ $json.status }}", "equals", [x(5), y], "FINISHED"),
-    ifNode("processing", n.processing, `={{ $json.status === 'IN_PROGRESS' && $runIndex < ${MAX_RETRY_WAITS} }}`, "bool", [x(5), y + 160]),
-    http("publish", n.publish, "POST", `${THREADS_HOST}/${id}/threads_publish`, [{ name: "creation_id", value: `={{ ${container} }}` }], [x(6), y]),
-    ifNode("published", n.published, "={{ $json.id }}", "exists", [x(7), y]),
-    http("permalink", n.permalink, "GET", `=${THREADS_HOST}/{{ $json.id }}?fields=permalink`, [], [x(8), y]),
-    report(
-      "report-ok",
-      n.reportOk,
+    ], [x(3), y + 120]),
+    ...children.nodes,
+    k.http("container carousel", "POST", create, [
+      { name: "media_type", value: "CAROUSEL" },
+      { name: "children", value: "={{ $json.appended_child_id.join(',') }}" },
+      { name: "text", value: "={{ $json.caption }}" },
+    ], [x(13), y + 540]),
+    k.ifNode("container ok", "={{ $json.id }}", "exists", [x(4), y]),
+    k.set("started", { started_ms: "={{ String(Date.now()) }}" }, [x(4), y + 60], true),
+    k.wait("wait", FIRST_WAIT_SECONDS, [x(5), y]),
+    k.wait("wait more", RETRY_WAIT_SECONDS, [x(5), y + 160]),
+    k.http("status", "GET", `=${THREADS_HOST}/{{ ${container} }}?fields=status,error_message`, [], [x(6), y]),
+    k.ifNode("finished", "={{ $json.status }}", "equals", [x(7), y], "FINISHED"),
+    k.ifNode("processing", `={{ $json.status === 'IN_PROGRESS' && Date.now() - Number($('${n.started}').item.json.started_ms) < ${POLL_BUDGET_MS} }}`, "bool", [x(7), y + 160]),
+    k.http("publish", "POST", `${THREADS_HOST}/${id}/threads_publish`, [{ name: "creation_id", value: `={{ ${container} }}` }], [x(8), y]),
+    k.ifNode("published", "={{ $json.id }}", "exists", [x(9), y]),
+    k.http("permalink", "GET", `=${THREADS_HOST}/{{ $json.id }}?fields=permalink`, [], [x(10), y]),
+    k.report(
+      "report ok",
       `={{ {\n  execution_id: String($execution.id),\n  results: [ {\n    target_id: ${target},\n    status: 'published',\n    platform_container_id: ${container},\n    platform_post_id: $('${n.publish}').item.json.id,\n    permalink: $json.permalink || null\n  } ]\n} }}`,
-      [x(9), y],
+      [x(11), y],
     ),
-    report(
-      "report-fail",
-      n.reportFail,
-      `={{ {\n  execution_id: String($execution.id),\n  results: [ {\n    target_id: ${target},\n    status: 'failed',\n    platform_container_id: $('${n.containerOk}').isExecuted ? (${container} || null) : null,\n    error: $json.error || ($json.status ? 'Threads container status: ' + $json.status + ($json.error_message ? ' (' + $json.error_message + ')' : '') : 'The Threads request failed')\n  } ]\n} }}`,
-      [x(6), y + 320],
+    k.report(
+      "report failed",
+      `={{ {\n  execution_id: String($execution.id),\n  results: [ {\n    target_id: ${target},\n    status: 'failed',\n    platform_container_id: ${safe(`${container} || null`)},\n    error: ${failError}\n  } ]\n} }}`,
+      [x(8), y + 320],
     ),
   ];
 
   const connections: Conn = {
-    [n.hasImage]: { main: [[l(n.containerImage)], [l(n.containerText)]] },
-    [n.containerImage]: { main: [[l(n.containerOk)]] },
-    [n.containerText]: { main: [[l(n.containerOk)]] },
-    [n.containerOk]: { main: [[l(n.wait)], [l(n.reportFail)]] },
-    [n.wait]: { main: [[l(n.status)]] },
-    [n.waitMore]: { main: [[l(n.status)]] },
-    [n.status]: { main: [[l(n.finished)]] },
-    [n.finished]: { main: [[l(n.publish)], [l(n.processing)]] },
-    [n.processing]: { main: [[l(n.waitMore)], [l(n.reportFail)]] },
-    [n.publish]: { main: [[l(n.published)]] },
-    [n.published]: { main: [[l(n.permalink)], [l(n.reportFail)]] },
-    [n.permalink]: { main: [[l(n.reportOk)]] },
+    ...children.connections,
+    [n.isText]: { main: [[lnk(n.containerText)], [lnk(n.isSingle)]] },
+    [n.isSingle]: { main: [[lnk(n.isVideo)], [lnk(children.entry)]] },
+    [n.isVideo]: { main: [[lnk(n.containerVideo)], [lnk(n.containerImage)]] },
+    [n.containerText]: { main: [[lnk(n.containerOk)]] },
+    [n.containerImage]: { main: [[lnk(n.containerOk)]] },
+    [n.containerVideo]: { main: [[lnk(n.containerOk)]] },
+    [n.containerCarousel]: { main: [[lnk(n.containerOk)]] },
+    [n.containerOk]: { main: [[lnk(n.started)], [lnk(n.reportFail)]] },
+    [n.started]: { main: [[lnk(n.wait)]] },
+    [n.wait]: { main: [[lnk(n.status)]] },
+    [n.waitMore]: { main: [[lnk(n.status)]] },
+    [n.status]: { main: [[lnk(n.finished)]] },
+    [n.finished]: { main: [[lnk(n.publish)], [lnk(n.processing)]] },
+    [n.processing]: { main: [[lnk(n.waitMore)], [lnk(n.reportFail)]] },
+    [n.publish]: { main: [[lnk(n.published)]] },
+    [n.published]: { main: [[lnk(n.permalink)], [lnk(n.reportFail)]] },
+    [n.permalink]: { main: [[lnk(n.reportOk)]] },
   };
+  const [childrenOk, pending] = children.failNodes;
+  connections[children.readyNode] = { main: [[lnk(n.containerCarousel)], connections[children.readyNode].main[1]] };
+  connections[childrenOk] = { main: [connections[childrenOk].main[0], [lnk(n.reportFail)]] };
+  connections[pending] = { main: [connections[pending].main[0], [lnk(n.reportFail)]] };
   return { nodes, connections };
 }

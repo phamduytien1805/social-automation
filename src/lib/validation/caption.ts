@@ -24,10 +24,10 @@ export interface CaptionCheckInput {
 export function validateCaption({ caption, hasImage, platforms }: CaptionCheckInput): string[] {
   const errors: string[] = [];
   const has = new Set(platforms);
-  if (!caption.trim() && !hasImage) errors.push("Write a caption or add an image.");
+  if (!caption.trim() && !hasImage) errors.push("Write a caption or add an image or video.");
   if (caption.length > GENERIC_CAPTION_MAX) errors.push(`Caption is longer than ${GENERIC_CAPTION_MAX} characters.`);
   if (has.has("instagram")) {
-    if (!hasImage) errors.push("Instagram needs an image.");
+    if (!hasImage) errors.push("Instagram needs at least one image or video.");
     if (caption.length > INSTAGRAM_CAPTION_MAX) errors.push(`Instagram captions are limited to ${INSTAGRAM_CAPTION_MAX} characters (now ${caption.length}).`);
     if (countHashtags(caption) > INSTAGRAM_HASHTAG_MAX) errors.push(`Instagram allows at most ${INSTAGRAM_HASHTAG_MAX} hashtags (now ${countHashtags(caption)}).`);
   }

@@ -1,14 +1,21 @@
 /**
- * Instagram fragment (Instagram API with Facebook Login, Page token as Bearer):
- *   POST /{ig}/media (image_url, caption) -> container id
- *   Wait 5 s -> GET /{container}?fields=status_code (loop up to 6 checks while IN_PROGRESS)
- *   FINISHED -> POST /{ig}/media_publish (creation_id) -> GET /{media}?fields=permalink -> report
- * Any failure goes to "IG report failed", which also reports the container id (C5) so it is kept on the target.
+ * Instagram fragment (Instagram API with Facebook Login, Page token as Bearer). Shapes by `media` of the target:
+ *   none            -> fail ("needs at least one image or video"; the app also refuses to dispatch it)
+ *   1 image         -> POST /{ig}/media (image_url, caption)
+ *   1 video         -> POST /{ig}/media (media_type=REELS, video_url, caption, share_to_feed)
+ *   2+ items        -> per item POST /{ig}/media (is_carousel_item=true, image_url | media_type=VIDEO + video_url),
+ *                      poll every child's status_code until all FINISHED, then POST /{ig}/media
+ *                      (media_type=CAROUSEL, children=id1,id2,..., caption)
+ * Then (all shapes) the PARENT container id is polled: Wait 10 s -> GET /{container}?fields=status_code while IN_PROGRESS,
+ * for at most ~290 s since the container was created (Meta: once a minute for at most 5 minutes; 10 s is faster for images).
+ * The budget is time based (a "started" stamp per target), not $runIndex, because targets of different shapes reach the
+ * loop in different runs and would otherwise share one counter.
+ * FINISHED -> POST /{ig}/media_publish (creation_id) -> GET /{media}?fields=permalink -> report.
+ * Any failure goes to "IG report failed", which also reports the parent container id (C5) so it is kept on the target.
  * Node names use only the numeric IG user id (never a display name) because they are referenced in expressions.
  */
-import { credRef, postJson, type N8nNode } from "./base";
-import { hasImageNode } from "./facebook";
-import { stableId } from "./ids";
+import { type N8nNode } from "./base";
+import { carouselChildren, lnk, makeKit, safe, TARGET, x, type Conn } from "./kit";
 
 export interface InstagramAccount {
   socialAccountId: string;
@@ -18,145 +25,126 @@ export interface InstagramAccount {
   credentialId: string;
 }
 
-export const MAX_STATUS_CHECKS = 6;
-export const WAIT_SECONDS = 5;
+/** Seconds between status checks; carousel children: number of checks; parent container: total time budget. */
+export const WAIT_SECONDS = 10;
+export const MAX_STATUS_CHECKS = 30;
+export const POLL_BUDGET_MS = 290_000;
 
 export const igNames = (a: InstagramAccount) => {
-  const id = a.platformAccountId;
+  const k = makeKit("IG", a, "", "");
   return {
-    hasImage: `IG has image ${id}`,
-    container: `IG container ${id}`,
-    containerOk: `IG container ok ${id}`,
-    wait: `IG wait ${id}`,
-    status: `IG status ${id}`,
-    finished: `IG finished ${id}`,
-    processing: `IG processing ${id}`,
-    publish: `IG publish ${id}`,
-    published: `IG published ${id}`,
-    permalink: `IG permalink ${id}`,
-    reportOk: `IG report ok ${id}`,
-    reportFail: `IG report failed ${id}`,
+    entry: k.name("has media"),
+    hasMedia: k.name("has media"),
+    isSingle: k.name("is single"),
+    isVideo: k.name("is video"),
+    containerImage: k.name("container image"),
+    containerReel: k.name("container reel"),
+    containerCarousel: k.name("container carousel"),
+    containerOk: k.name("container ok"),
+    started: k.name("started"),
+    wait: k.name("wait"),
+    status: k.name("status"),
+    finished: k.name("finished"),
+    processing: k.name("processing"),
+    publish: k.name("publish"),
+    published: k.name("published"),
+    permalink: k.name("permalink"),
+    reportOk: k.name("report ok"),
+    reportFail: k.name("report failed"),
   };
 };
 
-function ifNode(a: InstagramAccount, key: string, name: string, leftValue: string, operation: "exists" | "equals" | "boolAnd", position: [number, number], right = ""): N8nNode {
-  const operator =
-    operation === "exists"
-      ? { type: "string", operation: "exists", singleValue: true }
-      : operation === "equals"
-        ? { type: "string", operation: "equals" }
-        : { type: "boolean", operation: "true", singleValue: true };
-  return {
-    id: stableId(`node:ig-${key}:${a.socialAccountId}`),
-    name,
-    type: "n8n-nodes-base.if",
-    typeVersion: 2.2,
-    position,
-    parameters: {
-      conditions: {
-        options: { caseSensitive: true, leftValue: "", typeValidation: "loose", version: 2 },
-        conditions: [{ id: stableId(`cond:ig-${key}:${a.socialAccountId}`), leftValue, rightValue: right, operator }],
-        combinator: "and",
-      },
-      options: {},
-    },
-  };
-}
-
-function graphHttp(a: InstagramAccount, key: string, name: string, method: "GET" | "POST", url: string, params: { name: string; value: string }[], position: [number, number]): N8nNode {
-  return {
-    id: stableId(`node:ig-${key}:${a.socialAccountId}`),
-    name,
-    type: "n8n-nodes-base.httpRequest",
-    typeVersion: 4.2,
-    position,
-    parameters: {
-      method,
-      url,
-      authentication: "genericCredentialType",
-      genericAuthType: "httpHeaderAuth",
-      ...(params.length ? { sendBody: true, contentType: "form-urlencoded", specifyBody: "keypair", bodyParameters: { parameters: params } } : {}),
-      options: { response: { response: { neverError: true } } },
-    },
-    credentials: credRef(a.credentialId),
-    onError: "continueRegularOutput",
-  };
-}
-
-type Conn = Record<string, { main: { node: string; type: "main"; index: number }[][] }>;
-const l = (node: string) => ({ node, type: "main" as const, index: 0 });
-
-/** Returns the branch nodes + connections. Entry node (target of the Switch output) is `names.hasImage`. */
 export function instagramBranch(
   a: InstagramAccount,
   o: { graphVersion: string; appBaseUrl: string; callbackCredId: string; splitName: string; y: number },
 ): { nodes: N8nNode[]; connections: Conn } {
+  const k = makeKit("IG", a, o.appBaseUrl, o.callbackCredId);
   const n = igNames(a);
   const g = `https://graph.facebook.com/${o.graphVersion}`;
   const ig = a.platformAccountId;
   const y = o.y;
-  const x = (i: number) => 880 + i * 220;
-  const container = `$('${n.container}').item.json.id`;
-  const target = `$('${o.splitName}').item.json.target_id`;
-
-  const report = (key: string, name: string, body: string, pos: [number, number]): N8nNode => ({
-    id: stableId(`node:ig-${key}:${a.socialAccountId}`),
-    name,
-    type: "n8n-nodes-base.httpRequest",
-    typeVersion: 4.2,
-    position: pos,
-    parameters: { url: `${o.appBaseUrl}/api/internal/results`, ...postJson(body) },
-    credentials: credRef(o.callbackCredId),
+  const container = `$('${n.containerOk}').item.json.id`;
+  const target = TARGET(o.splitName);
+  const create = `${g}/${ig}/media`;
+  const children = carouselChildren(k, {
+    y: y + 360,
+    createUrl: create,
+    statusUrlFor: (idExpr) => `${g}/{{ ${idExpr} }}?fields=status_code`,
+    statusField: "status_code",
+    childBody: "={{ $json.media.type === 'video' ? { is_carousel_item: true, media_type: 'VIDEO', video_url: $json.media.url } : { is_carousel_item: true, image_url: $json.media.url } }}",
+    waitSeconds: WAIT_SECONDS,
+    maxChecks: MAX_STATUS_CHECKS,
   });
 
+  const failError =
+    "($json.error) || (Array.isArray($json.media) && $json.media.length === 0 ? 'Instagram needs at least one image or video.' : null)" +
+    " || ($json.appended_child_id && $json.appended_child_id.includes('FAILED') ? ($json.appended_child_error.find(e => e) || 'Instagram could not create one of the carousel items.') : null)" +
+    " || ($json.appended_child_status ? 'Instagram carousel item status: ' + $json.appended_child_status.join(', ') : null)" +
+    " || ($json.status_code ? 'Instagram container status: ' + $json.status_code : 'The Instagram request failed')";
+
   const nodes: N8nNode[] = [
-    // Defence in depth: an Instagram target without an image is failed here (the app already refuses to dispatch it).
-    hasImageNode(n.hasImage, `ig-has-image:${a.socialAccountId}`, [x(0), y]),
-    graphHttp(a, "container", n.container, "POST", `${g}/${ig}/media`, [
+    k.ifNode("has media", "={{ ($json.media || []).length > 0 }}", "bool", [x(0), y]),
+    k.ifNode("is single", "={{ $json.media.length === 1 }}", "bool", [x(1), y]),
+    k.ifNode("is video", "={{ $json.media[0].type === 'video' }}", "bool", [x(2), y]),
+    k.http("container image", "POST", create, [
       { name: "image_url", value: "={{ $json.media[0].url }}" },
       { name: "caption", value: "={{ $json.caption }}" },
-    ], [x(1), y]),
-    ifNode(a, "container-ok", n.containerOk, "={{ $json.id }}", "exists", [x(2), y]),
-    {
-      id: stableId(`node:ig-wait:${a.socialAccountId}`),
-      name: n.wait,
-      type: "n8n-nodes-base.wait",
-      typeVersion: 1.1,
-      position: [x(3), y],
-      webhookId: stableId(`wait:${a.socialAccountId}`),
-      parameters: { resume: "timeInterval", amount: WAIT_SECONDS, unit: "seconds" },
-    },
-    graphHttp(a, "status", n.status, "GET", `=${g}/{{ ${container} }}?fields=status_code`, [], [x(4), y]),
-    ifNode(a, "finished", n.finished, "={{ $json.status_code }}", "equals", [x(5), y], "FINISHED"),
-    ifNode(a, "processing", n.processing, `={{ $json.status_code === 'IN_PROGRESS' && $runIndex < ${MAX_STATUS_CHECKS - 1} }}`, "boolAnd", [x(5), y + 160]),
-    graphHttp(a, "publish", n.publish, "POST", `${g}/${ig}/media_publish`, [{ name: "creation_id", value: `={{ ${container} }}` }], [x(6), y]),
-    ifNode(a, "published", n.published, "={{ $json.id }}", "exists", [x(7), y]),
-    graphHttp(a, "permalink", n.permalink, "GET", "=" + `${g}/{{ $json.id }}?fields=permalink`, [], [x(8), y]),
-    report(
-      "report-ok",
-      n.reportOk,
+    ], [x(3), y + 120]),
+    k.http("container reel", "POST", create, [
+      { name: "media_type", value: "REELS" },
+      { name: "video_url", value: "={{ $json.media[0].url }}" },
+      { name: "caption", value: "={{ $json.caption }}" },
+      { name: "share_to_feed", value: "true" },
+    ], [x(3), y]),
+    ...children.nodes,
+    k.http("container carousel", "POST", create, [
+      { name: "media_type", value: "CAROUSEL" },
+      { name: "children", value: "={{ $json.appended_child_id.join(',') }}" },
+      { name: "caption", value: "={{ $json.caption }}" },
+    ], [x(13), y + 420]),
+    k.ifNode("container ok", "={{ $json.id }}", "exists", [x(4), y]),
+    k.set("started", { started_ms: "={{ String(Date.now()) }}" }, [x(4), y + 60], true),
+    k.wait("wait", WAIT_SECONDS, [x(5), y]),
+    k.http("status", "GET", `=${g}/{{ ${container} }}?fields=status_code`, [], [x(6), y]),
+    k.ifNode("finished", "={{ $json.status_code }}", "equals", [x(7), y], "FINISHED"),
+    k.ifNode("processing", `={{ $json.status_code === 'IN_PROGRESS' && Date.now() - Number($('${n.started}').item.json.started_ms) < ${POLL_BUDGET_MS} }}`, "bool", [x(7), y + 160]),
+    k.http("publish", "POST", `${g}/${ig}/media_publish`, [{ name: "creation_id", value: `={{ ${container} }}` }], [x(8), y]),
+    k.ifNode("published", "={{ $json.id }}", "exists", [x(9), y]),
+    k.http("permalink", "GET", `=${g}/{{ $json.id }}?fields=permalink`, [], [x(10), y]),
+    k.report(
+      "report ok",
       `={{ {\n  execution_id: String($execution.id),\n  results: [ {\n    target_id: ${target},\n    status: 'published',\n    platform_container_id: ${container},\n    platform_post_id: $('${n.publish}').item.json.id,\n    permalink: $json.permalink || null\n  } ]\n} }}`,
-      [x(9), y],
+      [x(11), y],
     ),
-    report(
-      "report-fail",
-      n.reportFail,
-      `={{ {\n  execution_id: String($execution.id),\n  results: [ {\n    target_id: ${target},\n    status: 'failed',\n    platform_container_id: $('${n.container}').isExecuted ? (${container} || null) : null,\n    error: $json.error || ($json.status_code ? 'Instagram container status: ' + $json.status_code : 'Image is missing or the Instagram request failed')\n  } ]\n} }}`,
-      [x(6), y + 320],
+    k.report(
+      "report failed",
+      `={{ {\n  execution_id: String($execution.id),\n  results: [ {\n    target_id: ${target},\n    status: 'failed',\n    platform_container_id: ${safe(`${container} || null`)},\n    error: ${failError}\n  } ]\n} }}`,
+      [x(8), y + 320],
     ),
   ];
 
   const connections: Conn = {
-    [n.hasImage]: { main: [[l(n.container)], [l(n.reportFail)]] },
-    [n.container]: { main: [[l(n.containerOk)]] },
-    [n.containerOk]: { main: [[l(n.wait)], [l(n.reportFail)]] },
-    [n.wait]: { main: [[l(n.status)]] },
-    [n.status]: { main: [[l(n.finished)]] },
-    [n.finished]: { main: [[l(n.publish)], [l(n.processing)]] },
-    [n.processing]: { main: [[l(n.wait)], [l(n.reportFail)]] },
-    [n.publish]: { main: [[l(n.published)]] },
-    [n.published]: { main: [[l(n.permalink)], [l(n.reportFail)]] },
-    [n.permalink]: { main: [[l(n.reportOk)]] },
+    ...children.connections,
+    [n.hasMedia]: { main: [[lnk(n.isSingle)], [lnk(n.reportFail)]] },
+    [n.isSingle]: { main: [[lnk(n.isVideo)], [lnk(children.entry)]] },
+    [n.isVideo]: { main: [[lnk(n.containerReel)], [lnk(n.containerImage)]] },
+    [n.containerImage]: { main: [[lnk(n.containerOk)]] },
+    [n.containerReel]: { main: [[lnk(n.containerOk)]] },
+    [n.containerCarousel]: { main: [[lnk(n.containerOk)]] },
+    [n.containerOk]: { main: [[lnk(n.started)], [lnk(n.reportFail)]] },
+    [n.started]: { main: [[lnk(n.wait)]] },
+    [n.wait]: { main: [[lnk(n.status)]] },
+    [n.status]: { main: [[lnk(n.finished)]] },
+    [n.finished]: { main: [[lnk(n.publish)], [lnk(n.processing)]] },
+    [n.processing]: { main: [[lnk(n.wait)], [lnk(n.reportFail)]] },
+    [n.publish]: { main: [[lnk(n.published)]] },
+    [n.published]: { main: [[lnk(n.permalink)], [lnk(n.reportFail)]] },
+    [n.permalink]: { main: [[lnk(n.reportOk)]] },
   };
+  // Carousel children sub-flow: ready -> parent container; its two failure exits -> report failed.
+  const [childrenOk, pending] = children.failNodes;
+  connections[children.readyNode] = { main: [[lnk(n.containerCarousel)], connections[children.readyNode].main[1]] };
+  connections[childrenOk] = { main: [connections[childrenOk].main[0], [lnk(n.reportFail)]] };
+  connections[pending] = { main: [connections[pending].main[0], [lnk(n.reportFail)]] };
   return { nodes, connections };
 }

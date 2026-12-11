@@ -2,31 +2,34 @@ import "server-only";
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
 import { validateCaption } from "@/lib/validation/caption";
+import { mediaIssueMessages, validateMediaSet, type MediaSetItem } from "@/lib/validation/media-set";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { adminError } from "@/lib/supabase/admin-error";
-import { attachMedia } from "@/services/media/media";
+import { setPostMedia } from "@/services/media/media";
 import { dispatchToN8n, type DispatchResult } from "./dispatch";
 
 const inputSchema = z.object({
   caption: z.string().max(10000),
   accountIds: z.array(z.uuid()).min(1, "Select at least one account").max(20),
-  mediaId: z.uuid().nullable(),
+  mediaIds: z.array(z.uuid()).max(10).optional(),
+  mediaId: z.uuid().nullable().optional(),
 });
 
 export type CreatePostResult = { ok: true; postId: string; dispatch: DispatchResult } | { ok: false; error: string };
 
 /**
- * Minimal "publish now": validate (per-platform caption rules, Instagram needs an image, media belongs to the user),
+ * Minimal "publish now": validate (per-platform caption rules, Instagram needs an image or video, media belongs to the user),
  * create the post + queued targets, then dispatch. Instagram without an image is rejected here, before anything is queued.
  */
 export async function createAndPublishPost(
   userId: string,
-  raw: { caption: string; accountIds: string[]; mediaId: string | null },
+  raw: { caption: string; accountIds: string[]; mediaIds?: string[]; mediaId?: string | null },
   dispatch: typeof dispatchToN8n = dispatchToN8n,
 ): Promise<CreatePostResult> {
   const parsed = inputSchema.safeParse(raw);
   if (!parsed.success) return { ok: false, error: parsed.error.issues[0]?.message ?? "Invalid input" };
-  const { caption, mediaId } = parsed.data;
+  const { caption } = parsed.data;
+  const mediaIds = parsed.data.mediaIds ?? (parsed.data.mediaId ? [parsed.data.mediaId] : []);
   const accountIds = [...new Set(parsed.data.accountIds)];
 
   const db = createAdminClient();
@@ -39,11 +42,18 @@ export async function createAndPublishPost(
     .in("id", accountIds);
   if (!accounts || accounts.length !== accountIds.length) return { ok: false, error: "Some selected accounts are not active" };
 
-  if (mediaId) {
-    const { data: m } = await db.from("post_media").select("id").eq("id", mediaId).eq("user_id", userId).is("post_id", null).maybeSingle();
-    if (!m) return { ok: false, error: "The image was not found. Please upload it again." };
+  let items: MediaSetItem[] = [];
+  if (mediaIds.length) {
+    const { data: rows } = await db.from("post_media").select("id, media_type, width, height, duration_ms").in("id", mediaIds).eq("user_id", userId).is("post_id", null);
+    if (rows?.length !== mediaIds.length || new Set(mediaIds).size !== mediaIds.length) return { ok: false, error: "A selected image or video was not found. Please upload it again." };
+    const byId = new Map(rows.map((m) => [m.id, m]));
+    items = mediaIds.map((id) => {
+      const m = byId.get(id)!;
+      return { type: m.media_type === "video" ? "video" : "image", width: m.width, height: m.height, durationMs: m.duration_ms };
+    });
   }
-  const errors = validateCaption({ caption, hasImage: !!mediaId, platforms: accounts.map((a) => a.platform as "facebook" | "instagram" | "threads") });
+  const platforms = accounts.map((a) => a.platform as "facebook" | "instagram" | "threads");
+  const errors = [...validateCaption({ caption, hasImage: mediaIds.length > 0, platforms }), ...mediaIssueMessages(validateMediaSet(items, platforms))];
   if (errors.length) return { ok: false, error: errors[0] };
 
   const { data: post, error: pErr } = await db.from("posts").insert({ user_id: userId, caption: caption.trim() }).select("id").single();
@@ -51,9 +61,9 @@ export async function createAndPublishPost(
     adminError("create post", pErr);
     return { ok: false, error: "Could not create the post" };
   }
-  if (mediaId && !(await attachMedia(userId, mediaId, post.id))) {
+  if (mediaIds.length && !(await setPostMedia(userId, post.id, mediaIds))) {
     await db.from("posts").delete().eq("id", post.id);
-    return { ok: false, error: "The image could not be attached. Please upload it again." };
+    return { ok: false, error: "The media could not be attached. Please upload it again." };
   }
 
   const dispatchId = randomUUID();

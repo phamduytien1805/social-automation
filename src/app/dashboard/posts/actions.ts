@@ -35,14 +35,14 @@ export async function composerAction(_prev: ComposerState, formData: FormData): 
   const postIdRaw = String(formData.get("post_id") ?? "");
   const postId = postIdRaw ? z.uuid().safeParse(postIdRaw) : null;
   if (postId && !postId.success) return { error: "Invalid post" };
-  const media = formData.get("media_id");
   const overrides: Overrides = {};
   for (const p of PLATFORMS) overrides[p] = String(formData.get(`override_${p}`) ?? "");
   const input = {
     caption: String(formData.get("caption") ?? ""),
     accountIds: formData.getAll("account_id").map(String),
     overrides,
-    mediaId: typeof media === "string" && media ? media : null,
+    // Ordered: one hidden `media_id` input per item, in display order (a single one works too).
+    mediaIds: formData.getAll("media_id").map(String).filter(Boolean),
   };
 
   let scheduledIso = "";

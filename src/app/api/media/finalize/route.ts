@@ -12,6 +12,6 @@ export async function POST(request: Request) {
     return NextResponse.json(await finalizeMedia(user.id, await request.json().catch(() => null)));
   } catch (e) {
     if (e instanceof MediaError) return NextResponse.json({ error: e.message }, { status: e.status });
-    return NextResponse.json({ error: "Could not save the image" }, { status: 500 });
+    return NextResponse.json({ error: "Could not save the media" }, { status: 500 });
   }
 }

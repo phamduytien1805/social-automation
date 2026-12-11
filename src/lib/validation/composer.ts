@@ -40,7 +40,7 @@ export function validateComposer({ caption, overrides, hasImage, platforms }: Co
 /** A draft may be saved incomplete: it needs something to hold on to and at least one account. */
 export function validateDraft({ caption, hasImage, accountCount }: { caption: string; hasImage: boolean; accountCount: number }): string[] {
   const errors: string[] = [];
-  if (!caption.trim() && !hasImage) errors.push("Write a caption or add an image.");
+  if (!caption.trim() && !hasImage) errors.push("Write a caption or add an image or video.");
   if (caption.length > 5000) errors.push("Caption is longer than 5000 characters.");
   if (accountCount === 0) errors.push("Select at least one account.");
   return errors;

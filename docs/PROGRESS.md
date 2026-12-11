@@ -35,6 +35,19 @@ Mark each [x] when the user confirms. Phase 2 starts when all are done.
 - [x] 6. `.env.local` filled (Meta, Threads, n8n)
 - Record here (non-secret): Vercel domain = https://social.brewthings.dev, n8n domain = n8n.brewthings.dev, Threads separate app = no (same app as Page+IG)
 
+## Feature: multi-image + video (2026-12-11)
+Up to 10 ordered images/videos per post (carousels, Reels, Threads video, Facebook multi-photo / single video). Contract for the composer UI, platform facts (with URLs and where the docs disagreed with the request) and the n8n design are in `docs/architecture.md` section 8.
+
+| Part | Status |
+|---|---|
+| Backend: migration, upload/finalize API, media service, `validateMediaSet`, actions/drafts/schedule, dispatch payload | done 2026-12-11 (unit tests; migration applied to the LOCAL db only and exercised by hand) |
+| n8n template v4 (IG / Threads / Facebook shapes) | done; rendered JSON accepted + activated by the real n8n and expressions/pairing checked with `scripts/n8n-template-smoke.ts` (no real publishing) |
+| Composer UI (multi-select, reorder, video upload + duration, per-platform hints) | **pending** (next agent; the old single-image composer still works unchanged) |
+| Migration `20261217000001_media_video.sql` | **needs `supabase db push` by the user** (CI "DB migrations" workflow also runs on push) |
+| Production verification | **needed**: real test posts for each shape (see steps below) |
+
+User steps after merge/push: (1) push, confirm the DB migrations workflow is green (bucket limit becomes 50 MB, `set_post_media`, new `save_post`); (2) Vercel redeploys; (3) the first publish/dispatch of every user re-renders their n8n workflow automatically (template version 3 -> 4 triggers the self-heal reconcile), or run `pnpm n8n:reconcile` for all users; (4) test posts once the UI lands (or via a script): FB photo + 3-photo post + one video, IG image + Reel + 3-item carousel (with a video), Threads text + image + video + carousel; watch the Activity/Posts pages and the n8n execution list; (5) if Instagram or Threads rejects the JSON-bodied carousel child requests, tell the next session: the fix is to switch that one node to form-urlencoded.
+
 ## Log
 - 2026-12-11: **UI redesign step 1 done** (Swiss design system): tokens + type utilities in globals.css, restyled ui primitives, new app primitives (PageHeader, Section, StatusBadge, PlatformIcon, EmptyState, StatRow, Notice, LinkTabs, Grid/Col), 240px sidebar shell with grouped nav, restyled login/overview/posts/post detail/composer/accounts/settings. See `docs/design-system.md`. Nav links to /dashboard/calendar, /history, /activity exist but those pages are step 2 (currently 404). Composer preview slot: `posts/composer-preview.tsx`.
 - 2026-12-11: **UI redesign step 2 done**: `/dashboard/calendar` (month grid, `?month=YYYY-MM`, agenda list below md, times in the browser zone via a client component), `/dashboard/history` (publish_attempts table, outcome + platform LinkTabs, `?page=`, 50/page), `/dashboard/activity` (workflow status, account health, merged recent events), real per-platform `ComposerPreview` (tabs, char/hashtag meters), Overview links ("Calendar", History "View all"), `loading.tsx` skeletons. Only service-role read: `activity/load-workflow.ts` reads `n8n_workflows` by the authenticated user's id and returns only setup state, template_version, last_reconciled_at, last_reconcile_error. Helpers in `src/lib/{calendar,preview,activity}.ts`, tests in `tests/unit/ui-helpers.test.ts`. Gaps: the Activity feed only has data the DB holds (post created, last schedule/cancel via `updated_at`, attempts), not a full status history; the Facebook meter uses the app's 5000-char cap (validation rejects more) rather than Facebook's 63206; calendar month/"today" are computed on the server in UTC; not checked in a browser (no screenshots), only lint/tsc/tests/build.

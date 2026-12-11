@@ -2,10 +2,10 @@ import "server-only";
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
 import { cleanOverrides, PLATFORMS, validateComposer, validateDraft, type Overrides, type Platform } from "@/lib/validation/composer";
-import { checkInstagramAspect } from "@/lib/validation/media";
+import { MEDIA_LIMITS, mediaIssueMessages, validateMediaSet, type MediaSetItem } from "@/lib/validation/media-set";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { adminError } from "@/lib/supabase/admin-error";
-import { attachMedia, BUCKET } from "@/services/media/media";
+import { BUCKET, setPostMedia } from "@/services/media/media";
 import { dispatchToN8n } from "./dispatch";
 import { log } from "@/lib/log";
 
@@ -13,7 +13,10 @@ export const draftInputSchema = z.object({
   caption: z.string().max(10000),
   accountIds: z.array(z.uuid()).max(20),
   overrides: z.partialRecord(z.enum(["facebook", "instagram", "threads"]), z.string().max(10000)).default({}),
-  mediaId: z.uuid().nullable(),
+  /** Ordered media ids (position = index), max 10. */
+  mediaIds: z.array(z.uuid()).max(MEDIA_LIMITS.maxItems, `A post can have at most ${MEDIA_LIMITS.maxItems} images or videos.`).optional(),
+  /** Legacy single media id (same as `mediaIds: [id]`); ignored when `mediaIds` is given. */
+  mediaId: z.uuid().nullable().optional(),
 });
 export type DraftInput = z.input<typeof draftInputSchema>;
 
@@ -28,7 +31,7 @@ const RPC_ERRORS: Record<string, string> = {
   too_far: "You can schedule at most 60 days ahead.",
   conflict: "This post was changed somewhere else (another tab or device). Reload the page to see the latest version, then re-apply your edits.",
   bad_account: "Some selected accounts are not connected or active.",
-  bad_media: "The image was not found. Please upload it again.",
+  bad_media: "A selected image or video was not found. Please upload it again.",
   inactive_account: "One of the selected accounts needs to be reconnected (Social Accounts).",
   nothing: "There is nothing to publish.",
 };
@@ -45,9 +48,11 @@ function parse(raw: DraftInput) {
   if (!parsed.success) return { error: parsed.error.issues[0]?.message ?? "Invalid input" } as const;
   const d = parsed.data;
   const accountIds = [...new Set(d.accountIds)];
-  const errors = validateDraft({ caption: d.caption, hasImage: !!d.mediaId, accountCount: accountIds.length });
+  const mediaIds = d.mediaIds ?? (d.mediaId ? [d.mediaId] : []);
+  if (new Set(mediaIds).size !== mediaIds.length) return { error: "The same image or video was added twice." } as const;
+  const errors = validateDraft({ caption: d.caption, hasImage: mediaIds.length > 0, accountCount: accountIds.length });
   if (errors.length) return { error: errors[0] ?? "Invalid input" } as const;
-  return { data: { ...d, accountIds, caption: d.caption.trim() } } as const;
+  return { data: { ...d, accountIds, mediaIds, caption: d.caption.trim() } } as const;
 }
 
 /** Create a draft: post (status draft) + pending targets (with per-platform overrides). Nothing is dispatched. */
@@ -59,9 +64,9 @@ export async function createDraft(userId: string, raw: DraftInput): Promise<Draf
 
   const { data: accounts } = await db.from("social_accounts").select("id, platform").eq("user_id", userId).eq("status", "active").in("id", d.accountIds);
   if (!accounts || accounts.length !== d.accountIds.length) return { ok: false, error: rpcError("bad_account") };
-  if (d.mediaId) {
-    const { data: m } = await db.from("post_media").select("id").eq("id", d.mediaId).eq("user_id", userId).is("post_id", null).maybeSingle();
-    if (!m) return { ok: false, error: rpcError("bad_media") };
+  if (d.mediaIds.length) {
+    const { data: m } = await db.from("post_media").select("id").in("id", d.mediaIds).eq("user_id", userId).is("post_id", null);
+    if (m?.length !== d.mediaIds.length) return { ok: false, error: rpcError("bad_media") };
   }
 
   const { data: post, error } = await db.from("posts").insert({ user_id: userId, caption: d.caption }).select("id, version").single();
@@ -69,7 +74,7 @@ export async function createDraft(userId: string, raw: DraftInput): Promise<Draf
     adminError("create draft", error);
     return { ok: false, error: "Could not save the draft" };
   }
-  if (d.mediaId && !(await attachMedia(userId, d.mediaId, post.id))) {
+  if (d.mediaIds.length && !(await setPostMedia(userId, post.id, d.mediaIds))) {
     await db.from("posts").delete().eq("id", post.id);
     return { ok: false, error: rpcError("bad_media") };
   }
@@ -109,7 +114,7 @@ export async function saveDraft(userId: string, postId: string, expectedVersion:
     p_caption: d.caption,
     p_account_ids: d.accountIds,
     p_overrides: overrides,
-    p_media_id: d.mediaId as unknown as string, // null = no image (generated type is not nullable)
+    p_media_ids: d.mediaIds, // ordered; [] = no media
     p_mode: mode.kind,
     ...(mode.kind === "scheduled" ? { p_due_at: mode.dueAt.toISOString(), p_timezone: mode.timezone ?? undefined } : {}),
   });
@@ -125,19 +130,23 @@ export async function saveDraft(userId: string, postId: string, expectedVersion:
 
 export type PublishDraftResult = { ok: true; message: string } | { ok: false; error: string };
 
-/** Platform rules for publishing (limits, Instagram image + aspect ratio), shared by publish-now and schedule. */
-export function publishErrors(input: { caption: string; overrides: Overrides; platforms: Platform[]; hasImage: boolean; media?: { width: number | null; height: number | null } | null }): string[] {
-  const errors = validateComposer({ caption: input.caption, overrides: input.overrides, hasImage: input.hasImage, platforms: input.platforms });
-  if (input.platforms.includes("instagram") && input.media?.width && input.media.height) {
-    const ratio = checkInstagramAspect(input.media.width, input.media.height);
-    if (ratio) errors.push(ratio);
-  }
+/** Media columns needed to validate a set against the platforms. */
+const MEDIA_COLUMNS = "id, media_type, width, height, duration_ms";
+type MediaRow = { media_type: string; width: number | null; height: number | null; duration_ms: number | null };
+const toItems = (rows: MediaRow[]): MediaSetItem[] =>
+  rows.map((m) => ({ type: m.media_type === "video" ? "video" : "image", width: m.width, height: m.height, durationMs: m.duration_ms }));
+
+/** Platform rules for publishing (limits, media set rules per platform), shared by publish-now and schedule. */
+export function publishErrors(input: { caption: string; overrides: Overrides; platforms: Platform[]; media: MediaSetItem[] }): string[] {
+  const errors = validateComposer({ caption: input.caption, overrides: input.overrides, hasImage: input.media.length > 0, platforms: input.platforms });
+  errors.push(...mediaIssueMessages(validateMediaSet(input.media, input.platforms)));
   return errors;
 }
 
 /**
  * Validate what the user is about to publish/schedule from the composer's raw input, BEFORE anything is saved
  * (so a failed schedule never leaves invalid content on a scheduled post). Returns an error message or null.
+ * Drafts are not validated against platform media rules (they may be incomplete); publish/schedule are.
  */
 export async function validateInputForPublish(userId: string, raw: DraftInput): Promise<string | null> {
   const p = parse(raw);
@@ -147,9 +156,14 @@ export async function validateInputForPublish(userId: string, raw: DraftInput): 
   const { data: accounts } = await db.from("social_accounts").select("id, platform").eq("user_id", userId).eq("status", "active").in("id", d.accountIds);
   if (!accounts || accounts.length !== d.accountIds.length) return rpcError("bad_account");
   const platforms = [...new Set(accounts.map((a) => a.platform as Platform))];
-  const { data: media } = d.mediaId ? await db.from("post_media").select("width, height").eq("id", d.mediaId).eq("user_id", userId).maybeSingle() : { data: null };
-  if (d.mediaId && !media) return rpcError("bad_media");
-  return publishErrors({ caption: d.caption, overrides: cleanOverrides(d.overrides, platforms), platforms, hasImage: !!d.mediaId, media })[0] ?? null;
+  let media: MediaSetItem[] = [];
+  if (d.mediaIds.length) {
+    const { data } = await db.from("post_media").select(MEDIA_COLUMNS).in("id", d.mediaIds).eq("user_id", userId);
+    if (data?.length !== d.mediaIds.length) return rpcError("bad_media");
+    const byId = new Map(data.map((m) => [m.id, m]));
+    media = toItems(d.mediaIds.map((id) => byId.get(id)!));
+  }
+  return publishErrors({ caption: d.caption, overrides: cleanOverrides(d.overrides, platforms), platforms, media })[0] ?? null;
 }
 
 /** Validate a stored draft/scheduled post for publishing from what is in the database. Returns an error message or null. */
@@ -160,12 +174,12 @@ export async function validateStoredPost(userId: string, postId: string): Promis
   if (post.status !== "draft" && post.status !== "scheduled") return rpcError("not_draft");
   const [{ data: targets }, { data: media }] = await Promise.all([
     db.from("post_targets").select("platform, caption_override").eq("post_id", postId).eq("status", "pending"),
-    db.from("post_media").select("width, height").eq("post_id", postId),
+    db.from("post_media").select(MEDIA_COLUMNS).eq("post_id", postId).order("position").order("created_at"),
   ]);
   if (!targets?.length) return rpcError("nothing");
   const overrides: Overrides = {};
   for (const t of targets) if (t.caption_override?.trim()) overrides[t.platform as Platform] = t.caption_override;
-  return publishErrors({ caption: post.caption, overrides, platforms: targets.map((t) => t.platform as Platform), hasImage: !!media?.length, media: media?.[0] })[0] ?? null;
+  return publishErrors({ caption: post.caption, overrides, platforms: targets.map((t) => t.platform as Platform), media: toItems(media ?? []) })[0] ?? null;
 }
 
 /**

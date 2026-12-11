@@ -154,7 +154,7 @@ describe.skipIf(!up)("Phase 4a integration (media + Instagram)", () => {
   it("Instagram without an image is rejected before dispatch and never reaches n8n", async () => {
     let called = 0;
     const r = await create.createAndPublishPost(A.id, { caption: "no image", accountIds: [acc.igA, acc.fbA], mediaId: null }, async () => (called++, { ok: true }));
-    expect(r).toMatchObject({ ok: false, error: "Instagram needs an image." });
+    expect(r).toMatchObject({ ok: false, error: "Instagram needs at least one image or video." });
     expect(called).toBe(0);
 
     // even a queued target that slipped through is failed in dispatch, without calling n8n
@@ -165,7 +165,7 @@ describe.skipIf(!up)("Phase 4a integration (media + Instagram)", () => {
     const res = await dispatch.dispatchToN8n(A.id, dispatchId, (async () => (fetched++, new Response("{}"))) as unknown as typeof fetch);
     expect(res).toEqual({ ok: true });
     expect(fetched).toBe(0);
-    expect((await svc.from("post_targets").select("status, last_error").eq("id", t.data!.id).single()).data).toMatchObject({ status: "failed", last_error: "Instagram needs an image." });
+    expect((await svc.from("post_targets").select("status, last_error").eq("id", t.data!.id).single()).data).toMatchObject({ status: "failed", last_error: "Instagram needs at least one image or video." });
     expect((await svc.from("posts").select("status").eq("id", post.data!.id).single()).data!.status).toBe("failed");
   });
 

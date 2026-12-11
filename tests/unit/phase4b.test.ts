@@ -12,14 +12,14 @@ const th: RenderAccount = { socialAccountId: "00000000-0000-4000-8000-0000000000
 const input = (accounts: RenderAccount[]) => ({ templateVersion: TEMPLATE_VERSION, appBaseUrl: "https://app.example.com", graphVersion: "v25.0", webhookPath: "abc", webhookCredId: "wh", callbackCredId: "cb", accounts });
 type N = { name: string; type: string; parameters: Record<string, unknown> & { url?: string; jsonBody?: string; amount?: number; bodyParameters?: { parameters: { name: string; value: string }[] } }; credentials?: { httpHeaderAuth: { id: string } } };
 
-describe("renderWorkflow Threads branch (template v3)", () => {
+describe("renderWorkflow Threads branch (template v4)", () => {
   const w = renderWorkflow(input([fb, ig, th]));
   const node = (n: string) => w.nodes.find((x) => x.name === n) as unknown as N;
   const conn = (n: string) => w.connections[n]?.main.map((o) => o.map((l) => l.node));
   const params = (n: string) => Object.fromEntries(node(n).parameters.bodyParameters!.parameters.map((p) => [p.name, p.value]));
 
-  it("is version 3, deterministic and order independent; FB/IG nodes are unchanged by adding Threads", () => {
-    expect(TEMPLATE_VERSION).toBe(3);
+  it("is version 4, deterministic and order independent; FB/IG nodes are unchanged by adding Threads", () => {
+    expect(TEMPLATE_VERSION).toBe(4);
     expect(hashWorkflow(renderWorkflow(input([th, ig, fb])))).toBe(hashWorkflow(w));
     expect(hashWorkflow(w)).not.toBe(hashWorkflow(renderWorkflow(input([fb, ig]))));
     const without = renderWorkflow(input([fb, ig]));
@@ -27,21 +27,23 @@ describe("renderWorkflow Threads branch (template v3)", () => {
     expect(strip(w)).toEqual(expect.arrayContaining(strip(without)));
   });
 
-  it("TEXT vs IMAGE containers behind an IF, both feeding one container-ok check", () => {
-    expect(conn("TH has image 99001")).toEqual([["TH container image 99001"], ["TH container text 99001"]]);
+  it("TEXT / IMAGE / VIDEO containers behind IFs, all feeding one container-ok check", () => {
+    expect(conn("TH is text 99001")).toEqual([["TH container text 99001"], ["TH is single 99001"]]);
+    expect(conn("TH is video 99001")).toEqual([["TH container video 99001"], ["TH container image 99001"]]);
     expect(params("TH container text 99001")).toEqual({ media_type: "TEXT", text: "={{ $json.caption }}" });
     expect(params("TH container image 99001")).toEqual({ media_type: "IMAGE", image_url: "={{ $json.media[0].url }}", text: "={{ $json.caption }}" });
+    expect(params("TH container video 99001")).toEqual({ media_type: "VIDEO", video_url: "={{ $json.media[0].url }}", text: "={{ $json.caption }}" });
     expect(node("TH container text 99001").parameters.url).toBe("https://graph.threads.com/v1.0/99001/threads");
-    expect(conn("TH container image 99001")).toEqual([["TH container ok 99001"]]);
-    expect(conn("TH container text 99001")).toEqual([["TH container ok 99001"]]);
+    for (const c of ["text", "image", "video", "carousel"]) expect(conn(`TH container ${c} 99001`)).toEqual([["TH container ok 99001"]]);
   });
 
-  it("waits 30 s, checks status, publishes on FINISHED, retries IN_PROGRESS twice, fails otherwise", () => {
+  it("waits 30 s, checks status, publishes on FINISHED, keeps polling IN_PROGRESS for ~290 s, fails otherwise", () => {
     expect(node("TH wait 99001").parameters.amount).toBe(30);
-    expect(conn("TH container ok 99001")).toEqual([["TH wait 99001"], ["TH report failed 99001"]]);
+    expect(conn("TH container ok 99001")).toEqual([["TH started 99001"], ["TH report failed 99001"]]);
+    expect(conn("TH started 99001")).toEqual([["TH wait 99001"]]);
     expect(node("TH status 99001").parameters.url).toContain("?fields=status,error_message");
     expect(conn("TH finished 99001")).toEqual([["TH publish 99001"], ["TH processing 99001"]]);
-    expect(JSON.stringify(node("TH processing 99001").parameters)).toContain("$runIndex < 2");
+    expect(JSON.stringify(node("TH processing 99001").parameters)).toContain("< 290000");
     expect(conn("TH processing 99001")).toEqual([["TH wait more 99001"], ["TH report failed 99001"]]);
     expect(conn("TH wait more 99001")).toEqual([["TH status 99001"]]);
     expect(params("TH publish 99001")).toEqual({ creation_id: "={{ $('TH container ok 99001').item.json.id }}" });
@@ -52,7 +54,7 @@ describe("renderWorkflow Threads branch (template v3)", () => {
 
   it("uses its own Bearer credential, routes via the Switch and reports the container id on all paths", () => {
     for (const n of ["TH container text 99001", "TH status 99001", "TH publish 99001", "TH permalink 99001"]) expect(node(n).credentials?.httpHeaderAuth.id).toBe("c3");
-    expect(conn("Route by account")).toContainEqual(["TH has image 99001"]);
+    expect(conn("Route by account")).toContainEqual(["TH is text 99001"]);
     expect(node("TH report ok 99001").parameters.jsonBody).toContain("platform_container_id");
     expect(node("TH report failed 99001").parameters.jsonBody).toContain("platform_container_id");
     expect(node("TH report failed 99001").parameters.jsonBody).toContain("error_message");

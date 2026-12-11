@@ -100,7 +100,7 @@ export function reportResultNode(appBaseUrl: string, credId: string, position: [
     parameters: {
       url: `${appBaseUrl}/api/internal/results`,
       ...postJson(
-        `={{ {\n  execution_id: String($execution.id),\n  results: [ {\n    target_id: $('${NODE.split}').item.json.target_id,\n    status: $json.id ? 'published' : 'failed',\n    platform_post_id: $json.post_id || $json.id || null,\n    permalink: ($json.post_id || $json.id) ? 'https://www.facebook.com/' + ($json.post_id || $json.id) : null,\n    error: $json.id ? null : ($json.error || 'Unknown error from Graph API')\n  } ]\n} }}`,
+        `={{ {\n  execution_id: String($execution.id),\n  results: [ {\n    target_id: $('${NODE.split}').item.json.target_id,\n    status: $json.id ? 'published' : 'failed',\n    platform_post_id: $json.post_id || $json.id || null,\n    permalink: $json.permalink_override || (($json.post_id || $json.id) ? 'https://www.facebook.com/' + ($json.post_id || $json.id) : null),\n    error: $json.id ? null : ($json.error || 'Unknown error from Graph API')\n  } ]\n} }}`,
       ),
     },
     credentials: credRef(credId),

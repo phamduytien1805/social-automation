@@ -175,3 +175,73 @@ daily cron ─► refresh Threads tokens ─► update n8n credential ─► rec
 - **End-to-end:** a real tester account publishes text and image posts to all three platforms in Development mode.
 
 > **Implemented in Phase 4b:** Threads connect (`/api/social/threads/*`, host `graph.threads.com/v1.0` per current docs), 60-day token refresh (`services/threads/refresh.ts`, daily Vercel Cron -> `POST|GET /api/internal/cron/refresh-tokens`, auth `INTERNAL_API_SECRET` or `CRON_SECRET`; refresh -> reconcile -> credential rotation), Threads branch in template v3 (container -> Wait 30 s -> status -> publish -> permalink), uninstall/delete `signed_request` callbacks.
+
+
+## 8. Media: multi-image + video (added 2026-12-11, template v4)
+
+Up to 10 ordered items per post: JPEG images (<= 8 MB, browser converts, as before) and MP4 / MOV videos (<= 50 MB; Supabase free plan = one standard upload per file, no TUS; no transcoding). One `post_media` row per item (`position` = order, `media_type` image|video, `duration_ms` for video).
+
+### Platform facts relied on (Meta docs, fetched 2026-12-11)
+| Fact | Source |
+|---|---|
+| IG carousel: create a child container per item with `is_carousel_item=true`, then `POST /{ig}/media` with `media_type=CAROUSEL`, `children=id1,id2,...`, then `media_publish` with `creation_id`. Images and videos may be mixed. **Docs allow up to 20 items (the request said 10; we cap at 10 for every platform by user decision).** A carousel counts as one post for the publishing limit. | https://developers.facebook.com/docs/instagram-platform/instagram-api-with-facebook-login/content-publishing |
+| IG Reel: `media_type=REELS` + `video_url`; `share_to_feed` (Reels only) puts it in Feed too. Reels: 3 s min, **15 min max**, **300 MB max**, MOV or MP4 (H264/HEVC, AAC, 23-60 fps, <= 1920 px wide). "Reels cannot appear in carousels." Captions are not supported on carousel children (set on the parent). | https://developers.facebook.com/docs/instagram-platform/instagram-graph-api/reference/ig-user/media |
+| IG status polling: `GET /{container}?fields=status_code` -> EXPIRED / ERROR / FINISHED / IN_PROGRESS / PUBLISHED; **docs recommend once a minute for at most 5 minutes** (we poll every 10 s inside the same 5 min). | content-publishing page above |
+| IG publishing limit: the rate-limit section says 100 API-published posts / 24 h but the carousel section says 50 (docs disagree; unchanged from before, `content_publishing_limit` is the source of truth). | same |
+| **Differs from the request:** the docs give NO carousel-video duration/size. The 3-60 s rule used in `validateMediaSet` for carousel videos comes from the earlier summary / older docs (the current doc lists 60 s max / 100 MB only for Stories). Treated as a safe-side guess, UNVERIFIED. Our 50 MB upload cap is below every known limit. | ig-user/media reference |
+| IG: permalink is not in the publish response (only the media id); `GET /{media-id}?fields=permalink` is what the existing template already used. | content-publishing page ("page does not describe permalink retrieval") |
+| Threads: single `TEXT` / `IMAGE` / `VIDEO`; `CAROUSEL` = 2..20 items (`is_carousel_item=true`, child `media_type` IMAGE or VIDEO) with optional `text` on the parent; counts as one post (250/24 h). Video: MOV/MP4, **max 300 s**, 1 GB, H264/HEVC, AAC, <= 1920 px. Wait ~30 s after creating a container before publishing. | https://developers.facebook.com/docs/threads/posts |
+| Threads status: `GET /{container}?fields=status,error_message` -> EXPIRED/ERROR/FINISHED/IN_PROGRESS/PUBLISHED; **once a minute for at most 5 minutes**. | https://developers.facebook.com/docs/threads/troubleshooting |
+| FB multi-photo: `POST /{page}/photos` with `url` + `published=false` (response `id`), then `POST /{page}/feed` with `message` and `attached_media[n]={"media_fbid":"<id>"}` (a JSON array in ONE parameter also works; we send `attached_media=[{"media_fbid":..},..]`). Docs state no max photo count. Unpublished photos are deleted after ~24 h. Docs say each photo file <= 4 MB (our JPEGs are <= 8 MB but normally ~1 MB: unverified for URL fetches). | https://developers.facebook.com/docs/graph-api/reference/page/photos/ |
+| FB video: `POST /{page}/videos` with `file_url` (+ `description`, `title`); response `id`. The page states no size/duration limits and does not say whether processing is asynchronous. | https://developers.facebook.com/docs/graph-api/reference/page/videos/ |
+| FB permalink: a Page post node has `permalink_url` (full URL); `/feed` returns `id` = `{page}_{post}` and the existing `https://www.facebook.com/{id}` link is kept. For video we use `https://www.facebook.com/watch/?v={video id}` (format NOT confirmed by the docs fetched; the Video node reference does not list `permalink_url`). | https://developers.facebook.com/docs/graph-api/reference/page-post/ |
+
+Not verified live (no real publish was made): that Graph accepts the JSON request bodies we use for carousel children (the rest of the template keeps form-urlencoded); that Facebook fetches a 50 MB `file_url` video from a signed Supabase URL; that Instagram accepts `share_to_feed=true` together with `media_type=REELS` + `video_url` exactly as sent.
+
+### Storage
+- Path `{user_id}/{uuid}.{jpg|mp4|mov}` (server-chosen). Bucket `post-media`: private, 50 MB (52428800) limit (phase 4a had lowered it to 8 MB; this migration restores it), MIME `image/jpeg`, `video/mp4`, `video/quicktime`.
+- Migration `supabase/migrations/20261217000001_media_video.sql`: `post_media.media_type`, `post_media.duration_ms`, RPC `set_post_media(user, post, ordered ids[])` (max 10, no duplicates, owner-checked, sets `position`, deletes media not in the list and returns its paths), `save_post(..., p_media_ids uuid[], ...)` (the old `p_media_id uuid` signature stays as a wrapper so an older deployed app keeps working during the push -> deploy window). All SECURITY DEFINER, `search_path = ''`, service-role only.
+- Orphan cleanup (`list_orphan_media_objects`, `cleanupOrphanedMedia`) works on object names / rows and is extension agnostic: no change was needed.
+
+### Contract for the composer UI
+
+**Upload** (browser -> Storage directly, per file):
+1. `POST /api/media/upload-url` body (optional, default image): `{ "kind": "image" | "video", "ext"?: "jpg" | "mp4" | "mov" }` (image -> jpg only; video -> mp4 default, or mov). Response `200 { path, token, signedUrl, kind, contentType, maxBytes }`. Errors: `{error}` with 400 / 401 / 500.
+2. Upload the bytes: `createClient().storage.from("post-media").uploadToSignedUrl(path, token, file, { contentType })` using the returned `contentType` (`image/jpeg`, `video/mp4`, `video/quicktime`). One standard upload (<= 50 MB; check `file.size <= maxBytes` first).
+3. `POST /api/media/finalize` body `{ path, width, height, durationMs? }` (`width`/`height` integers 1..20000; `durationMs` integer milliseconds, **required for video**, measured in the browser from a `<video>` element's `duration` x 1000, rounded). Response `200 { id, path, type: "image" | "video" }` (idempotent per path). Errors: 400 invalid / wrong mimetype / too big (the object is deleted), 403 other user's path, 404 upload not found.
+4. `DELETE /api/media/{id}` (unchanged) removes an unattached or draft/failed post's item.
+Image handling is unchanged (convert to JPEG <= 1440 px long side in the browser, <= 8 MB).
+
+**Saving** (server actions): `composerAction` reads **one hidden `media_id` form field per item, in display order** (`formData.getAll("media_id")`; a single field still works). Programmatic callers (`createDraft`, `saveDraft`, `createAndPublishPost`) take `mediaIds: string[]` (ordered, max 10); the legacy `mediaId: string | null` is still accepted when `mediaIds` is absent. Reordering / removing / adding = send the new full ordered list (`save_post` -> `set_post_media` attaches new ids, re-numbers `position`, deletes dropped items and removes their objects). Drafts may be saved with any media set (only shape/ownership is checked); **publish and schedule are blocked** by `validateMediaSet` (server, before anything is saved) with the first error as the message.
+
+**Shared pure rules** (`src/lib/validation/media-set.ts`, importable from client components):
+```ts
+type MediaSetItem = { type: "image" | "video"; width?: number | null; height?: number | null; durationMs?: number | null };
+type MediaSetIssue = { platform: "facebook" | "instagram" | "threads" | "all"; message: string; itemIndex?: number };
+validateMediaSet(items: MediaSetItem[], platforms: MediaPlatform[]): MediaSetIssue[]   // [] = valid, items in display order
+mediaIssueMessages(issues): string[]            // flat, deduplicated, "Instagram: ..." prefixed where needed
+facebookMixViolation(items): boolean            // any video together with another item
+FB_MIX_MESSAGE = "Facebook posts can have photos or a single video, not both."
+MEDIA_LIMITS = { maxItems: 10, igReelMinMs: 3000, igReelMaxMs: 900000, igCarouselVideoMinMs: 3000, igCarouselVideoMaxMs: 60000, threadsVideoMaxMs: 300000 }
+```
+`validateCaption` / `validateComposer` / `validateDraft` keep their `hasImage` flag, now meaning "has at least one image or video" (Instagram message: "Instagram needs at least one image or video."). `publishErrors({caption, overrides, platforms, media: MediaSetItem[]})` combines caption and media rules (server).
+
+**Limits per platform**
+| Shape | Facebook | Instagram | Threads |
+|---|---|---|---|
+| none | text post (`/feed`) | not allowed | TEXT |
+| 1 image | photo | feed image, aspect 4:5 to 1.91:1 | IMAGE |
+| 1 video | single video (`/videos`) | REELS, 3 s to 15 min | VIDEO, <= 5 min |
+| 2-10 items | photos only (video present -> error) | CAROUSEL, images and/or videos, each video 3-60 s, images 4:5..1.91:1 | CAROUSEL, videos <= 5 min each |
+Always: <= 10 items, image <= 8 MB JPEG, video <= 50 MB MP4/MOV.
+
+**Dispatch payload** (`GET /api/internal/jobs/:id`, per target): `media: { url, type: "image" | "video" }[]` in `position` order (signed URLs, ~1 h, created at claim time). `dispatchToN8n` still fails an Instagram target with no media ("Instagram needs at least one image or video.").
+
+### n8n design (template v4)
+Native nodes only (IF, HTTP Request, Wait, Split Out, Set, Summarize); `kit.ts` holds the shared builders. Each platform branch starts with IFs on `$json.media`:
+- **Single shapes** are one HTTP call (form-urlencoded, as before) into the shared `container ok` -> `started` -> wait -> status -> finished/processing -> publish -> permalink -> report chain. IG/Threads parent polling is **time based** (`started_ms` stamp per target, stop after ~290 s) instead of `$runIndex`, because targets of different shapes enter the loop in different runs and would share one counter. IG: Wait 10 s per check. Threads: Wait 30 s, then 10 s waits.
+- **Carousel (IG/Threads)**: Split Out `media` (keeps target_id/caption) -> ONE HTTP node creating the child (JSON body; image or video chosen by expression) -> Set tags every response (target_id, caption, child_id or `FAILED`, type, error) -> Summarize (append, grouped by `target_id,caption` so two posts for the same account never mix) -> IF no `FAILED` -> Wait 10 s -> Split Out the child ids -> GET status per child -> Set -> Summarize -> IF all FINISHED (else IF some IN_PROGRESS, none ERROR/EXPIRED and `$runIndex` < 30 -> back to the Wait; else report failed) -> POST the CAROUSEL parent -> the common chain. Children are polled up to 30 x 10 s; plus the parent budget the worst case is ~10.5 min, under the 15 min stale-lease sweeper.
+- **Facebook**: none -> `/feed`; 1 photo -> `/photos`; 1 video -> `/videos` (+ Set adding the `watch/?v=` permalink); 2+ photos -> Split Out -> `/photos published=false` per item -> Set -> Summarize -> `/feed` with `attached_media`; mixed -> Set with the mix error -> Report result.
+- The reported `platform_container_id` is always the PARENT container (carousel / reel / Threads video), so `container-check.ts` (IG `status_code`, Threads `status`) works unchanged for retries. Failure reporting never throws when a node was not executed (`try/catch` expression helper).
+- **Why one child node, not an IF + two nodes**: two branches feeding one Set make n8n run the Set (and the Summarize) once per branch, splitting a carousel into a "video group" and an "image group" and breaking order. Found with the live smoke test.
+- Verified on the real n8n (1.123.x) with `scripts/n8n-template-smoke.ts` (all shapes, two carousels of the same account in one dispatch, failed child, ERROR status): the rendered JSON is accepted and activated by the API; expressions, item pairing (`$('Split targets').item` survives fan-out/fan-in), per-target grouping and ordering behave. Graph/Threads HTTP nodes and report nodes are replaced by canned Set nodes in that test, so nothing is published and no credential is used.

@@ -42,7 +42,7 @@ describe("caption rules", () => {
     expect(countHashtags("hi #a #b_c nope#x #ñ")).toBe(3);
   });
   it("Instagram needs an image, <= 2200 chars and <= 30 hashtags", () => {
-    expect(validateCaption({ caption: "hi", hasImage: false, platforms: ["instagram"] })).toContain("Instagram needs an image.");
+    expect(validateCaption({ caption: "hi", hasImage: false, platforms: ["instagram"] })).toContain("Instagram needs at least one image or video.");
     expect(validateCaption({ caption: "hi", hasImage: false, platforms: ["facebook"] })).toEqual([]);
     expect(validateCaption({ caption: "x".repeat(2201), hasImage: true, platforms: ["instagram"] })[0]).toMatch(/2200/);
     expect(validateCaption({ caption: "x".repeat(2201), hasImage: true, platforms: ["facebook"] })).toEqual([]);
@@ -96,8 +96,9 @@ describe("renderWorkflow with Instagram + photos (template v2)", () => {
     expect(TEMPLATE_VERSION).toBeGreaterThanOrEqual(2);
   });
 
-  it("Facebook: IF has-image -> photos (url, caption) | feed (message)", () => {
-    expect(conn("Has image 101")).toEqual([["Photo to 101"], ["Post to Page 1 (101)"]]);
+  it("Facebook: single photo -> photos (url, caption); no media -> feed (message)", () => {
+    expect(conn("FB has media 101")).toEqual([["FB is single 101"], ["Post to Page 1 (101)"]]);
+    expect(conn("FB is video 101")).toEqual([["FB video 101"], ["Photo to 101"]]);
     expect(byName("Post to Page 1 (101)").parameters.url).toBe("https://graph.facebook.com/v25.0/101/feed");
     expect(byName("Post to Page 1 (101)").parameters.bodyParameters!.parameters.map((p) => p.name)).toEqual(["message"]);
     const photo = byName("Photo to 101");
@@ -110,20 +111,20 @@ describe("renderWorkflow with Instagram + photos (template v2)", () => {
     expect(conn("Photo to 101")).toEqual([["Report result"]]);
   });
 
-  it("Instagram: container -> wait -> status loop -> publish -> permalink -> report, failures to report failed", () => {
-    expect(byName("IG container 17841").parameters.url).toBe("https://graph.facebook.com/v25.0/17841/media");
-    expect(byName("IG container 17841").parameters.bodyParameters!.parameters.map((p) => p.name)).toEqual(["image_url", "caption"]);
+  it("Instagram: single image container -> wait -> status loop -> publish -> permalink -> report, failures to report failed", () => {
+    expect(byName("IG container image 17841").parameters.url).toBe("https://graph.facebook.com/v25.0/17841/media");
+    expect(byName("IG container image 17841").parameters.bodyParameters!.parameters.map((p) => p.name)).toEqual(["image_url", "caption"]);
     expect(byName("IG wait 17841").type).toBe("n8n-nodes-base.wait");
-    expect(byName("IG wait 17841").parameters).toMatchObject({ amount: 5, unit: "seconds" });
+    expect(byName("IG wait 17841").parameters).toMatchObject({ amount: 10, unit: "seconds" });
     expect(byName("IG status 17841").parameters.url).toContain("?fields=status_code");
     expect(byName("IG publish 17841").parameters.url).toBe("https://graph.facebook.com/v25.0/17841/media_publish");
     expect(byName("IG publish 17841").parameters.bodyParameters!.parameters[0].name).toBe("creation_id");
     expect(byName("IG permalink 17841").parameters.url).toContain("?fields=permalink");
-    expect(byName("IG processing 17841").parameters.conditions).toBeDefined();
-    expect(JSON.stringify(byName("IG processing 17841"))).toContain("$runIndex < 5"); // 6 checks
-    expect(conn("Route by account")![1]).toEqual(["IG has image 17841"]); // sorted: fb(…01) before ig(…a1)
-    expect(conn("IG has image 17841")).toEqual([["IG container 17841"], ["IG report failed 17841"]]);
-    expect(conn("IG container ok 17841")).toEqual([["IG wait 17841"], ["IG report failed 17841"]]);
+    expect(JSON.stringify(byName("IG processing 17841"))).toContain("< 290000"); // time budget, not $runIndex
+    expect(conn("Route by account")![1]).toEqual(["IG has media 17841"]); // sorted: fb(…01) before ig(…a1)
+    expect(conn("IG has media 17841")).toEqual([["IG is single 17841"], ["IG report failed 17841"]]);
+    expect(conn("IG container ok 17841")).toEqual([["IG started 17841"], ["IG report failed 17841"]]);
+    expect(conn("IG started 17841")).toEqual([["IG wait 17841"]]);
     expect(conn("IG finished 17841")).toEqual([["IG publish 17841"], ["IG processing 17841"]]);
     expect(conn("IG processing 17841")).toEqual([["IG wait 17841"], ["IG report failed 17841"]]); // loop
     expect(conn("IG published 17841")).toEqual([["IG permalink 17841"], ["IG report failed 17841"]]);
@@ -132,7 +133,7 @@ describe("renderWorkflow with Instagram + photos (template v2)", () => {
     expect(ok).toContain("platform_container_id");
     expect(ok).toContain("permalink");
     expect(byName("IG report failed 17841").parameters.jsonBody).toContain("platform_container_id");
-    expect(byName("IG container 17841").credentials!.httpHeaderAuth.id).toBe("igcred-1");
+    expect(byName("IG container image 17841").credentials!.httpHeaderAuth.id).toBe("igcred-1");
     expect(byName("IG report ok 17841").credentials!.httpHeaderAuth.id).toBe("cb");
   });
 
