@@ -23,7 +23,21 @@ export type Database = {
           }
         },"public": {
           Tables: {
-            "allowed_emails": {
+            "ai_usage": {
+                  Row: {
+                    "action": string,"created_at": string,"id": string,"input_tokens": number | null,"output_tokens": number | null,"user_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "action": string,"created_at"?: string,"id"?: string,"input_tokens"?: number | null,"output_tokens"?: number | null,"user_id": string
+                  }
+                  Update: {
+                    "action"?: string,"created_at"?: string,"id"?: string,"input_tokens"?: number | null,"output_tokens"?: number | null,"user_id"?: string
+                  }
+                  Relationships: [
+                    
+                  ]
+                },"allowed_emails": {
                   Row: {
                     "created_at": string,"email": string,"note": string | null
                   }
@@ -277,6 +291,9 @@ isOneToOne: true
           Functions: {
             "acquire_n8n_reconcile_lock":
 { Args: { "p_ttl_seconds"?: number,"p_user_id": string }; Returns: string
+                           },
+"ai_usage_reserve":
+{ Args: { "p_action": string,"p_limit": number,"p_user_id": string }; Returns: string
                            },
 "allowlist_signup":
 { Args: { "event": Json }; Returns: Json

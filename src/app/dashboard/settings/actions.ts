@@ -4,6 +4,8 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { log } from "@/lib/log";
+import { AI_LIMITS } from "@/lib/ai/assist";
+import { saveBrandVoice } from "@/services/ai/assist.server";
 import { DELETE_CONFIRMATION, profileSchema } from "@/lib/validation/auth";
 import { deleteAccount } from "@/services/account/delete-account.server";
 
@@ -39,6 +41,24 @@ export async function updateNotifications(_prev: NotificationState, formData: Fo
   if (error) return { error: "Could not save notification settings" };
   revalidatePath("/dashboard/settings");
   return { message: enabled ? "Email alerts are on" : "Email alerts are off" };
+}
+
+export type BrandVoiceState = { error?: string; message?: string };
+
+/** Optional brand voice for the AI caption assistant (user_config.config.brand_voice; blank removes it). */
+export async function updateBrandVoice(_prev: BrandVoiceState, formData: FormData): Promise<BrandVoiceState> {
+  const value = String(formData.get("brand_voice") ?? "");
+  if (value.length > AI_LIMITS.brandVoice) return { error: `Keep it under ${AI_LIMITS.brandVoice} characters.` };
+  const supabase = await createClient();
+  const { data: { user } } = await supabase.auth.getUser();
+  if (!user) return { error: "Not signed in" };
+  try {
+    await saveBrandVoice(user.id, value);
+  } catch {
+    return { error: "Could not save the brand voice" };
+  }
+  revalidatePath("/dashboard/settings");
+  return { message: value.trim() ? "Brand voice saved" : "Brand voice removed" };
 }
 
 export type DeleteAccountState = { error?: string };

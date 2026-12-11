@@ -2,6 +2,7 @@ import { PageHeader } from "@/components/page-header";
 import { createClient } from "@/lib/supabase/server";
 import { Composer } from "../composer";
 import { loadComposerAccounts } from "../load-accounts";
+import { aiConfigured } from "@/services/ai/assist.server";
 
 export const dynamic = "force-dynamic";
 
@@ -14,7 +15,7 @@ export default async function Page() {
         title="New post"
         description="Save a draft to finish later, schedule it (your local time), or publish now to the selected accounts via n8n."
       />
-      <Composer accounts={accounts} />
+      <Composer accounts={accounts} aiConfigured={aiConfigured()} />
     </div>
   );
 }

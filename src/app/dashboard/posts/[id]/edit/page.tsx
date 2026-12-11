@@ -5,6 +5,7 @@ import type { Overrides, Platform } from "@/lib/validation/composer";
 import { createClient } from "@/lib/supabase/server";
 import { Composer, type ComposerInitial } from "../../composer";
 import { loadComposerAccounts } from "../../load-accounts";
+import { aiConfigured } from "@/services/ai/assist.server";
 
 export const dynamic = "force-dynamic";
 
@@ -41,7 +42,7 @@ export default async function Page({ params, searchParams }: { params: Promise<{
         title={post.status === "scheduled" ? "Edit scheduled post" : "Edit draft"}
         description="Changes are saved when you press Save as draft, Schedule or Publish now."
       />
-      <Composer accounts={accounts} initialError={sp.error} initial={{ postId: post.id, version: post.version, caption: post.caption, overrides, accountIds: live.map((t) => t.social_account_id), media, scheduledAt: post.status === "scheduled" ? post.scheduled_at : null }} />
+      <Composer accounts={accounts} aiConfigured={aiConfigured()} initialError={sp.error} initial={{ postId: post.id, version: post.version, caption: post.caption, overrides, accountIds: live.map((t) => t.social_account_id), media, scheduledAt: post.status === "scheduled" ? post.scheduled_at : null }} />
     </div>
   );
 }

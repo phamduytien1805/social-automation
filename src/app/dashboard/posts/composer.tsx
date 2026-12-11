@@ -10,6 +10,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
+import { accountsNeedingVideoReconnect, VIDEO_RECONNECT_MESSAGE } from "@/lib/accounts";
 import { groupIssues } from "@/lib/media/items";
 import { countHashtags, GENERIC_CAPTION_MAX, INSTAGRAM_CAPTION_MAX, INSTAGRAM_HASHTAG_MAX, THREADS_TEXT_MAX, threadsLength } from "@/lib/validation/caption";
 import { effectiveCaption, PLATFORMS, validateComposer, validateDraft, type Overrides, type Platform } from "@/lib/validation/composer";
@@ -17,6 +18,7 @@ import { formatLocal } from "@/lib/posts/format";
 import { mediaIssueMessages, validateMediaSet } from "@/lib/validation/media-set";
 import { localInputToIso, toLocalInput, validateScheduleTime } from "@/lib/validation/schedule";
 import { composerAction, type ComposerState } from "./actions";
+import { AssistPanel } from "./assist-panel";
 import { ComposerPreview } from "./composer-preview";
 import { InitialMedia, MediaManager, readyEntries, toSetItems, useMediaEntries } from "./media-manager";
 
@@ -24,6 +26,8 @@ export interface ComposerAccount {
   id: string;
   name: string;
   platform: Platform;
+  /** social_accounts.metadata.can_publish_video: true / false / null (unknown). Only meaningful for Facebook Pages. */
+  canPublishVideo: boolean | null;
 }
 
 export interface ComposerInitial {
@@ -63,7 +67,7 @@ function Eyebrow({ n, children }: { n: string; children: React.ReactNode }) {
   );
 }
 
-export function Composer({ accounts, initial, initialError }: { accounts: ComposerAccount[]; initial?: ComposerInitial; initialError?: string }) {
+export function Composer({ accounts, initial, initialError, aiConfigured }: { accounts: ComposerAccount[]; initial?: ComposerInitial; initialError?: string; aiConfigured: boolean }) {
   const [caption, setCaption] = useState(initial?.caption ?? "");
   const [overrides, setOverrides] = useState<Overrides>(initial?.overrides ?? {});
   const [openOverrides, setOpenOverrides] = useState<Platform[]>(PLATFORMS.filter((p) => initial?.overrides[p]));
@@ -95,6 +99,7 @@ export function Composer({ accounts, initial, initialError }: { accounts: Compos
   const publishErrors = [...composerErrors, ...mediaBlocking];
   const draftErrors = validateDraft({ caption, hasImage: hasMedia, accountCount: selected.length });
   const touched = caption.length > 0 || manager.entries.length > 0 || selected.length > 0;
+  const videoReconnect = accountsNeedingVideoReconnect(accounts.filter((a) => selected.includes(a.id)), ready.some((e) => e.kind === "video"));
   const previewMedia = ready.map((e) => ({ type: e.kind, url: e.previewUrl, durationMs: e.durationMs }));
 
   if (accounts.length === 0) return <EmptyState icon={Plug} title="No connected accounts" description="Connect an active Facebook Page, Instagram or Threads account before composing a post." action={<Button asChild variant="outline"><Link href="/dashboard/social-accounts">Go to Accounts</Link></Button>} />;
@@ -122,6 +127,7 @@ export function Composer({ accounts, initial, initialError }: { accounts: Compos
             <div className="space-y-0.5">
               {platforms.map((p) => <Counter key={p} platform={p} text={effectiveCaption(caption, overrides, p)} />)}
             </div>
+            <AssistPanel subject="main caption" text={caption} onApply={setCaption} configured={aiConfigured} />
           </div>
 
           {platforms.length > 0 && (
@@ -136,6 +142,7 @@ export function Composer({ accounts, initial, initialError }: { accounts: Compos
                     <>
                       <Textarea rows={3} maxLength={GENERIC_CAPTION_MAX} aria-label={`${LABEL[p]} caption`} value={overrides[p] ?? ""} onChange={(e) => setOverrides((o) => ({ ...o, [p]: e.target.value }))} placeholder={`${LABEL[p]} only. Leave empty to use the base caption.`} />
                       <Counter platform={p} text={effectiveCaption(caption, overrides, p)} />
+                      <AssistPanel subject={`${LABEL[p]} caption`} platform={p} text={overrides[p] ?? ""} fallbackText={caption} onApply={(t) => setOverrides((o) => ({ ...o, [p]: t }))} configured={aiConfigured} />
                     </>
                   )}
                 </div>
@@ -145,6 +152,12 @@ export function Composer({ accounts, initial, initialError }: { accounts: Compos
           {PLATFORMS.map((p) => <input key={p} type="hidden" name={`override_${p}`} value={platforms.includes(p) && openOverrides.includes(p) ? (overrides[p] ?? "") : ""} />)}
 
           <MediaManager manager={manager} issues={issueGroups} issuesId={mediaIssuesId} />
+          {videoReconnect.length > 0 && (
+            <Notice tone="info">
+              <p className="font-medium">{VIDEO_RECONNECT_MESSAGE}</p>
+              <p>{videoReconnect.map((a) => a.name).join(", ")} may not be allowed to publish video, so a video post could fail. You can still save or publish. <Link href="/dashboard/social-accounts" className="font-medium underline underline-offset-4">Open Accounts to reconnect</Link>.</p>
+            </Notice>
+          )}
         </section>
 
         <section className="space-y-4" aria-label="Channels">
