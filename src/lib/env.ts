@@ -44,11 +44,19 @@ export const serverEnvSchema = z.object({
   // Facebook Login for Business "Configuration ID" for APP LOGIN (identity only: public_profile + email).
   // Needed when the Meta app is a Business-type app (Page/Instagram use cases) that rejects plain scopes.
   META_LOGIN_CONFIG_ID: optionalString,
+  // Facebook Login for Business Configuration ID for the PAGE-CONNECT flow (user access token;
+  // pages_show_list, pages_read_engagement, pages_manage_posts, business_management, instagram_*).
+  // When unset the connect flow falls back to a plain `scope` parameter.
+  META_CONNECT_CONFIG_ID: optionalString,
+  META_GRAPH_VERSION: z.preprocess(emptyToUndefined, z.string().regex(/^v\d+\.\d+$/, "like v25.0").default("v25.0")),
   THREADS_APP_ID: optionalString,
   THREADS_APP_SECRET: optionalString,
   // n8n (Phase 2 / 3)
   N8N_BASE_URL: optionalUrl,
   N8N_API_KEY: optionalString,
+  // Caddy basic auth in front of everything except /webhook/* (API calls need both it and the API key)
+  N8N_BASIC_AUTH_USER: optionalString,
+  N8N_BASIC_AUTH_PASSWORD: optionalString,
   // Shared secret for pg_cron -> /api/internal/dispatch (Phase 2 / 6)
   INTERNAL_API_SECRET: optionalString,
 });

@@ -1,0 +1,55 @@
+import "server-only";
+import { randomUUID } from "node:crypto";
+import { z } from "zod";
+import { decryptSecret, encryptSecret } from "@/lib/security/crypto";
+import { createAdminClient } from "@/lib/supabase/admin";
+
+const payloadSchema = z.object({
+  pages: z.array(
+    z.object({
+      id: z.string(),
+      name: z.string(),
+      access_token: z.string(),
+      tasks: z.array(z.string()).default([]),
+      instagram_business_account_id: z.string().nullable().default(null),
+    }),
+  ),
+});
+export type ConnectPayload = z.infer<typeof payloadSchema>;
+
+const aad = (id: string) => `connect-session:${id}`;
+
+export async function createConnectSession(userId: string, payload: ConnectPayload): Promise<string> {
+  const id = randomUUID();
+  const { error } = await createAdminClient()
+    .from("social_connect_sessions")
+    .insert({ id, user_id: userId, provider: "facebook", payload_encrypted: encryptSecret(JSON.stringify(payload), aad(id)) });
+  if (error) throw new Error("Could not store connect session");
+  return id;
+}
+
+/** Returns null when missing, expired, or not owned by `userId`. */
+export async function loadConnectSession(userId: string, id: string): Promise<ConnectPayload | null> {
+  if (!z.uuid().safeParse(id).success) return null;
+  const { data } = await createAdminClient()
+    .from("social_connect_sessions")
+    .select("payload_encrypted, expires_at")
+    .eq("id", id)
+    .eq("user_id", userId)
+    .maybeSingle();
+  if (!data || new Date(data.expires_at).getTime() < Date.now()) return null;
+  try {
+    return payloadSchema.parse(JSON.parse(decryptSecret(data.payload_encrypted, aad(id))));
+  } catch {
+    return null;
+  }
+}
+
+export async function deleteConnectSession(userId: string, id: string): Promise<void> {
+  await createAdminClient().from("social_connect_sessions").delete().eq("id", id).eq("user_id", userId);
+}
+
+/** Housekeeping: drop this user's expired sessions. */
+export async function purgeExpiredConnectSessions(userId: string): Promise<void> {
+  await createAdminClient().from("social_connect_sessions").delete().eq("user_id", userId).lt("expires_at", new Date().toISOString());
+}

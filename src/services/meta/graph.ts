@@ -1,0 +1,129 @@
+/**
+ * Facebook Graph / Login helpers for the Page-connect flow. Pure (config passed in, fetch injectable).
+ * Verified 2026-12-11 against Meta docs: dialog `https://www.facebook.com/{ver}/dialog/oauth` (client_id,
+ * redirect_uri, state, response_type=code, scope | config_id); code exchange and long-lived exchange are both
+ * `GET graph.facebook.com/{ver}/oauth/access_token` (grant_type=fb_exchange_token for the latter);
+ * `GET /me/accounts`; `POST /{page-id}/feed` (message) returns `{id}`.
+ */
+import { z } from "zod";
+
+export const PAGE_SCOPES = [
+  "pages_show_list",
+  "pages_read_engagement",
+  "pages_manage_posts",
+  "business_management",
+  "instagram_basic",
+  "instagram_content_publish",
+] as const;
+
+export interface GraphConfig {
+  appId: string;
+  appSecret: string;
+  version: string;
+  connectConfigId?: string;
+  fetch?: typeof fetch;
+}
+
+export class GraphError extends Error {
+  constructor(
+    message: string,
+    readonly code?: number,
+    readonly status?: number,
+  ) {
+    super(message);
+    this.name = "GraphError";
+  }
+}
+
+const graphErrorBody = z.object({
+  error: z.object({ message: z.string().optional(), type: z.string().optional(), code: z.number().optional(), error_subcode: z.number().optional() }).loose(),
+});
+
+/** Graph OAuth error 190 = invalid/expired/revoked access token. */
+export function isInvalidTokenError(code: number | undefined, message?: string): boolean {
+  if (code === 190) return true;
+  return code === undefined && !!message && /\(#?190\)|"code"\s*:\s*190|access token.*(invalid|expired|revoked)|session has (expired|been invalidated)/i.test(message);
+}
+
+export function buildDialogUrl(cfg: GraphConfig, args: { redirectUri: string; state: string }): string {
+  const u = new URL(`https://www.facebook.com/${cfg.version}/dialog/oauth`);
+  u.searchParams.set("client_id", cfg.appId);
+  u.searchParams.set("redirect_uri", args.redirectUri);
+  u.searchParams.set("state", args.state);
+  u.searchParams.set("response_type", "code");
+  if (cfg.connectConfigId) u.searchParams.set("config_id", cfg.connectConfigId);
+  else u.searchParams.set("scope", PAGE_SCOPES.join(","));
+  return u.toString();
+}
+
+const tokenResponse = z.object({ access_token: z.string().min(1), expires_in: z.number().optional() }).loose();
+const pageSchema = z
+  .object({
+    id: z.string(),
+    name: z.string(),
+    access_token: z.string().min(1),
+    tasks: z.array(z.string()).optional(),
+    instagram_business_account: z.object({ id: z.string() }).loose().optional(),
+  })
+  .loose();
+const accountsResponse = z.object({
+  data: z.array(pageSchema),
+  paging: z.object({ next: z.string().optional() }).loose().optional(),
+});
+export type FacebookPage = z.infer<typeof pageSchema>;
+
+export function createGraphClient(cfg: GraphConfig) {
+  const doFetch = cfg.fetch ?? fetch;
+  const base = `https://graph.facebook.com/${cfg.version}`;
+
+  async function get<T>(url: string, schema: z.ZodType<T>): Promise<T> {
+    let res: Response;
+    try {
+      res = await doFetch(url, { signal: AbortSignal.timeout(15_000) });
+    } catch {
+      throw new GraphError("Could not reach Facebook");
+    }
+    const json: unknown = await res.json().catch(() => undefined);
+    if (!res.ok) {
+      const e = graphErrorBody.safeParse(json);
+      throw new GraphError(e.success ? (e.data.error.message ?? "Facebook error") : "Facebook error", e.success ? e.data.error.code : undefined, res.status);
+    }
+    const p = schema.safeParse(json);
+    if (!p.success) throw new GraphError("Unexpected response from Facebook", undefined, res.status);
+    return p.data;
+  }
+
+  return {
+    async exchangeCode(code: string, redirectUri: string): Promise<string> {
+      const u = new URL(`${base}/oauth/access_token`);
+      u.searchParams.set("client_id", cfg.appId);
+      u.searchParams.set("client_secret", cfg.appSecret);
+      u.searchParams.set("redirect_uri", redirectUri);
+      u.searchParams.set("code", code);
+      return (await get(u.toString(), tokenResponse)).access_token;
+    },
+    async exchangeLongLived(shortToken: string): Promise<string> {
+      const u = new URL(`${base}/oauth/access_token`);
+      u.searchParams.set("grant_type", "fb_exchange_token");
+      u.searchParams.set("client_id", cfg.appId);
+      u.searchParams.set("client_secret", cfg.appSecret);
+      u.searchParams.set("fb_exchange_token", shortToken);
+      return (await get(u.toString(), tokenResponse)).access_token;
+    },
+    /** All Pages the user granted (follows paging). Page tokens derived from a long-lived user token do not expire. */
+    async listPages(userToken: string): Promise<FacebookPage[]> {
+      const u = new URL(`${base}/me/accounts`);
+      u.searchParams.set("fields", "id,name,access_token,tasks,instagram_business_account");
+      u.searchParams.set("limit", "100");
+      u.searchParams.set("access_token", userToken);
+      const pages: FacebookPage[] = [];
+      let next: string | undefined = u.toString();
+      for (let i = 0; next && i < 10; i++) {
+        const r: z.infer<typeof accountsResponse> = await get(next, accountsResponse);
+        pages.push(...r.data);
+        next = r.paging?.next;
+      }
+      return pages;
+    },
+  };
+}

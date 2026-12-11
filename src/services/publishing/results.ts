@@ -1,0 +1,57 @@
+import "server-only";
+import { createAdminClient } from "@/lib/supabase/admin";
+import type { ResultsBody } from "@/lib/validation/internal";
+import { normalizeError } from "./error";
+
+export interface ResultOutcome {
+  target_id: string;
+  applied: boolean;
+}
+
+/** Apply per-target results. Only the caller's own targets that are `publishing` are touched. */
+export async function applyResults(userId: string, body: ResultsBody): Promise<ResultOutcome[]> {
+  const db = createAdminClient();
+  const outcomes: ResultOutcome[] = [];
+  const postIds = new Set<string>();
+
+  for (const r of body.results) {
+    const err = normalizeError(r.error);
+    const now = new Date().toISOString();
+    const ok = r.status === "published";
+    const { data: t } = await db
+      .from("post_targets")
+      .update({
+        status: ok ? "published" : "failed",
+        platform_post_id: ok ? (r.platform_post_id ?? null) : null,
+        platform_post_url: ok ? (r.permalink ?? null) : null,
+        last_error: ok ? null : (err?.message ?? "Publish failed"),
+        published_at: ok ? now : null,
+      })
+      .eq("id", r.target_id)
+      .eq("user_id", userId)
+      .eq("status", "publishing")
+      .select("id, post_id, social_account_id, claimed_at")
+      .maybeSingle();
+    if (!t) {
+      outcomes.push({ target_id: r.target_id, applied: false });
+      continue;
+    }
+    postIds.add(t.post_id);
+    await db.from("publish_attempts").insert({
+      target_id: t.id,
+      user_id: userId,
+      n8n_execution_id: body.execution_id ?? null,
+      started_at: t.claimed_at ?? now,
+      finished_at: now,
+      outcome: ok ? "success" : "failed",
+      error: ok ? null : (err?.message ?? "Publish failed"),
+    });
+    if (!ok && err?.invalidToken) {
+      await db.from("social_accounts").update({ status: "needs_reconnect" }).eq("id", t.social_account_id).eq("user_id", userId);
+    }
+    outcomes.push({ target_id: r.target_id, applied: true });
+  }
+
+  for (const id of postIds) await db.rpc("recompute_post_status", { p_post_id: id });
+  return outcomes;
+}

@@ -199,6 +199,20 @@ isOneToOne: true
                   Relationships: [
                     
                   ]
+                },"social_connect_sessions": {
+                  Row: {
+                    "created_at": string,"expires_at": string,"id": string,"payload_encrypted": string,"provider": string,"user_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "created_at"?: string,"expires_at"?: string,"id"?: string,"payload_encrypted": string,"provider": string,"user_id": string
+                  }
+                  Update: {
+                    "created_at"?: string,"expires_at"?: string,"id"?: string,"payload_encrypted"?: string,"provider"?: string,"user_id"?: string
+                  }
+                  Relationships: [
+                    
+                  ]
                 },"user_config": {
                   Row: {
                     "config": NonNullable<Json>,"created_at": string,"updated_at": string,"user_id": string
@@ -219,7 +233,12 @@ isOneToOne: true
             [_ in never]: never
           }
           Functions: {
-            "recompute_post_status":
+            "claim_dispatch":
+{ Args: { "p_dispatch_id": string,"p_user_id": string }; Returns: {
+              "attempt_count": number,"caption": string,"platform": string,"platform_account_id": string,"post_id": string,"social_account_id": string,"target_id": string
+            }[]
+                           },
+"recompute_post_status":
 { Args: { "p_post_id": string }; Returns: string
                            }
           }
