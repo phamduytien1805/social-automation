@@ -1,18 +1,26 @@
 import { redirect } from "next/navigation";
 import { PageHeader } from "@/components/page-header";
 import { createClient } from "@/lib/supabase/server";
+import { getServerEnv } from "@/lib/env.server";
+import { DeleteAccountForm } from "./delete-account-form";
+import { NotificationsForm } from "./notifications-form";
 import { ProfileForm } from "./profile-form";
 
 export default async function SettingsPage() {
   const supabase = await createClient();
   const { data: { user } } = await supabase.auth.getUser();
   if (!user) redirect("/login");
-  const { data: profile } = await supabase.from("profiles").select("full_name,email").eq("id", user.id).single();
+  const { data: profile } = await supabase.from("profiles").select("full_name,email,email_alerts").eq("id", user.id).single();
+
+  const e = getServerEnv();
+  const smtpConfigured = !!(e.SMTP_HOST && e.SMTP_USER && e.SMTP_PASS && e.SMTP_FROM);
 
   return (
     <div className="space-y-8">
       <PageHeader eyebrow="System" title="Settings" description="Your account details." />
       <ProfileForm email={profile?.email ?? user.email ?? ""} fullName={profile?.full_name ?? ""} />
+      <NotificationsForm emailAlerts={profile?.email_alerts ?? true} emailConfigured={smtpConfigured} />
+      <DeleteAccountForm />
     </div>
   );
 }

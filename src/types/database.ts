@@ -23,7 +23,21 @@ export type Database = {
           }
         },"public": {
           Tables: {
-            "n8n_credentials": {
+            "allowed_emails": {
+                  Row: {
+                    "created_at": string,"email": string,"note": string | null
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "created_at"?: string,"email": string,"note"?: string | null
+                  }
+                  Update: {
+                    "created_at"?: string,"email"?: string,"note"?: string | null
+                  }
+                  Relationships: [
+                    
+                  ]
+                },"n8n_credentials": {
                   Row: {
                     "created_at": string,"id": string,"kind": string,"n8n_credential_id": string,"social_account_id": string | null,"token_fingerprint": string | null,"updated_at": string,"user_id": string
                   }
@@ -67,6 +81,20 @@ isOneToOne: true
                   }
                   Update: {
                     "created_at"?: string,"id"?: string,"last_reconcile_error"?: string | null,"last_reconciled_at"?: string | null,"lock_expires_at"?: string | null,"lock_token"?: string | null,"n8n_workflow_id"?: string | null,"rendered_hash"?: string | null,"retired_credential_ids"?: (string)[],"template_version"?: number | null,"updated_at"?: string,"user_id"?: string,"webhook_path"?: string | null
+                  }
+                  Relationships: [
+                    
+                  ]
+                },"notification_outbox": {
+                  Row: {
+                    "attempts": number,"created_at": string,"id": string,"kind": string,"last_error": string | null,"locked_until": string | null,"next_attempt_at": string,"payload": NonNullable<Json>,"sent_at": string | null,"status": string,"user_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "attempts"?: number,"created_at"?: string,"id"?: string,"kind": string,"last_error"?: string | null,"locked_until"?: string | null,"next_attempt_at"?: string,"payload"?: NonNullable<Json>,"sent_at"?: string | null,"status"?: string,"user_id": string
+                  }
+                  Update: {
+                    "attempts"?: number,"created_at"?: string,"id"?: string,"kind"?: string,"last_error"?: string | null,"locked_until"?: string | null,"next_attempt_at"?: string,"payload"?: NonNullable<Json>,"sent_at"?: string | null,"status"?: string,"user_id"?: string
                   }
                   Relationships: [
                     
@@ -133,14 +161,14 @@ isOneToOne: false
                   ]
                 },"profiles": {
                   Row: {
-                    "created_at": string,"email": string | null,"full_name": string | null,"id": string,"updated_at": string
+                    "alerts_ack_at": string | null,"created_at": string,"email": string | null,"email_alerts": boolean,"full_name": string | null,"id": string,"updated_at": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "created_at"?: string,"email"?: string | null,"full_name"?: string | null,"id": string,"updated_at"?: string
+                    "alerts_ack_at"?: string | null,"created_at"?: string,"email"?: string | null,"email_alerts"?: boolean,"full_name"?: string | null,"id": string,"updated_at"?: string
                   }
                   Update: {
-                    "created_at"?: string,"email"?: string | null,"full_name"?: string | null,"id"?: string,"updated_at"?: string
+                    "alerts_ack_at"?: string | null,"created_at"?: string,"email"?: string | null,"email_alerts"?: boolean,"full_name"?: string | null,"id"?: string,"updated_at"?: string
                   }
                   Relationships: [
                     
@@ -250,6 +278,9 @@ isOneToOne: true
             "acquire_n8n_reconcile_lock":
 { Args: { "p_ttl_seconds"?: number,"p_user_id": string }; Returns: string
                            },
+"allowlist_signup":
+{ Args: { "event": Json }; Returns: Json
+                           },
 "cancel_scheduled_post":
 { Args: { "p_expected_version"?: number,"p_post_id": string,"p_user_id": string }; Returns: {
               "new_version": number,"result": string
@@ -268,10 +299,24 @@ isOneToOne: true
               "dispatch_id": string,"outcome": string,"post_id": string,"target_id": string,"user_id": string
             }[]
                            },
+"claim_notification_batches":
+{ Args: { "p_max_users"?: number }; Returns: {
+              "attempts": number,"created_at": string,"id": string,"kind": string,"payload": Json,"user_id": string
+            }[]
+                           },
 "delete_post":
 { Args: { "p_post_id": string,"p_user_id": string }; Returns: {
               "removed_paths": (string)[],"result": string
             }[]
+                           },
+"delete_user_data":
+{ Args: { "p_user_id": string }; Returns: undefined
+                           },
+"finish_notifications":
+{ Args: { "p_error"?: string,"p_ids": (string)[],"p_ok": boolean }; Returns: undefined
+                           },
+"is_email_allowed":
+{ Args: { "p_email": string }; Returns: boolean
                            },
 "list_orphan_media_objects":
 { Args: { "p_limit"?: number,"p_older_than"?: string }; Returns: {
