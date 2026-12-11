@@ -32,9 +32,10 @@ Mark each [x] when the user confirms. Phase 2 starts when all are done.
 - [ ] 5. n8n on VPS (infra/n8n/README.md): HTTPS up, owner account created, API key created, smoke curls pass, N8N_ENCRYPTION_KEY backed up
 - [ ] 5b. GitHub Actions secrets/vars configured (production env) and first CI run green
 - [ ] 6. `.env.local` filled (Meta, Threads, n8n)
-- Record here (non-secret): Vercel domain = ?, n8n domain = ?, Threads separate app = no (same app as Page+IG)
+- Record here (non-secret): Vercel domain = ?, n8n domain = n8n.brewthings.dev, Threads separate app = no (same app as Page+IG)
 
 ## Log
+- 2026-12-11: **n8n is live at https://n8n.brewthings.dev** (VPS 61.28.228.68, pinned n8nio/n8n:1.123.106, Postgres, Caddy). Verified from outside: Let's Encrypt cert valid; `/webhook/*` public (404 on unknown path); editor, `/rest`, `/api/v1` return 401 behind Caddy basic auth. Remaining in step 5: n8n owner account, API key, authenticated `/api/v1` = 200 test, backup cron, N8N_BASE_URL/N8N_API_KEY in .env.local + Vercel, GitHub `production` env secrets for deploy-n8n (VPS_* + var N8N_HOST=n8n.brewthings.dev).
 - 2026-12-11: VPS = GreenNode `n8n-tests` (Ubuntu 22.04, HCM-1B). Public IP **61.28.228.68** (floating IP on internal interface); SSH port **234**, user `n8nadmin01`. Security groups: Default (234, 3490) + `n8n-inbound` (80, 443). The extra External Interface 61.28.228.97 does not route (unused; user may delete it to save cost). Docker being installed (setup step 5 in progress).
 - 2026-12-11: Added GitHub Actions: `ci.yml` (typecheck/lint/unit/build with dummy env + RLS tests on local Supabase), `deploy-n8n.yml` (scp compose+Caddyfile → compose up → caddy reload → smoke test; VPS keeps its own .env), `db-migrate.yml` (hosted `db push --remote=$SUPABASE_DB_URL` via Session pooler URI, dry run first; deliberately no account-wide SUPABASE_ACCESS_TOKEN). Build verified locally with CI dummy env; workflows not yet run on GitHub. Secrets setup documented in README.md + infra/n8n/README.md (GitHub `production` environment).
 - 2026-12-11: Threads use case added to the **same** Page+Instagram app (allowed there). THREADS_APP_ID/SECRET = the Threads-specific id/secret from that use case's settings. App deployed to **Vercel**; Facebook login works on the Vercel URL. Setup steps 3b and 4 done. User has a VPS → step 5 (n8n) next.
