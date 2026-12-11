@@ -1,0 +1,58 @@
+# Runs on every push and PR: static checks, unit tests, build, then RLS tests against a throwaway local Supabase.
+name: CI
+
+on:
+  push:
+  pull_request:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    env:
+      # Dummy values: the build only needs well-formed env; no real secrets in CI.
+      NEXT_PUBLIC_SUPABASE_URL: http://127.0.0.1:54321
+      NEXT_PUBLIC_SUPABASE_ANON_KEY: ci-dummy-anon-key
+      SUPABASE_SERVICE_ROLE_KEY: ci-dummy-service-key
+      TOKEN_ENCRYPTION_KEY: AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=
+      TOKEN_ENCRYPTION_KEY_VERSION: "1"
+      APP_BASE_URL: http://127.0.0.1:3001
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm typecheck
+      - run: pnpm lint
+      - run: pnpm test
+      - run: pnpm build
+
+  rls:
+    runs-on: ubuntu-latest
+    needs: checks
+    env:
+      # Referenced by supabase/config.jsonc (Facebook provider); dummy values are fine for tests.
+      SUPABASE_AUTH_FACEBOOK_CLIENT_ID: ci-dummy
+      SUPABASE_AUTH_FACEBOOK_SECRET: ci-dummy
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Start local Supabase (applies migrations)
+        run: pnpm supabase start -x logflare,vector,edge-runtime,imgproxy,studio,supavisor
+      - name: RLS tests (fail if the stack is not reachable)
+        run: |
+          curl -sf http://127.0.0.1:54321/auth/v1/health -H "apikey: $(pnpm -s supabase status -o json | jq -r .ANON_KEY)" > /dev/null
+          pnpm test:rls
+      - if: always()
+        run: pnpm supabase stop --no-backup

@@ -47,3 +47,21 @@ Restore: start only postgres, `docker compose exec -T postgres pg_restore -U <us
 then start n8n with the **same** `N8N_ENCRYPTION_KEY`.
 The `n8n_data` volume mainly holds config; the DB is the source of truth. Credentials are also re-creatable from Supabase
 (the app's source of truth for tokens) via reconcile.
+
+## CI/CD (GitHub Actions)
+After the one-time manual bootstrap above (Docker, `/opt/n8n/.env`, owner account), changes to
+`infra/n8n/docker-compose.yml` or `infra/n8n/Caddyfile` on `main` are deployed by `.github/workflows/deploy-n8n.yml`
+(copy files → `docker compose pull && up -d` → `caddy reload` → smoke test). `.env` never leaves the VPS.
+Manual run: Actions → "Deploy n8n" → Run workflow.
+
+One-time setup:
+1. Dedicated deploy key (don't reuse your personal .pem):
+   ```sh
+   ssh-keygen -t ed25519 -N "" -C github-deploy -f ./n8n_deploy
+   ssh-copy-id -i ./n8n_deploy.pub -p <port> <user>@<host>       # or append the .pub to ~/.ssh/authorized_keys on the VPS
+   ssh-keyscan -p <port> <host>                                    # output = VPS_KNOWN_HOSTS
+   ```
+2. GitHub repo → Settings → Environments → create `production` (optionally add yourself as required reviewer).
+3. In the `production` environment add **secrets**: `VPS_HOST`, `VPS_PORT`, `VPS_USER`, `VPS_SSH_KEY` (contents of
+   `./n8n_deploy`), `VPS_KNOWN_HOSTS`; and **variable** `N8N_HOST` (e.g. `n8n.example.com`). Then delete the local
+   `./n8n_deploy` private key file.

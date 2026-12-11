@@ -1,0 +1,54 @@
+# Deploys infra/n8n config (compose + Caddyfile) to the VPS and restarts the stack.
+# The VPS keeps its own /opt/n8n/.env (secrets); CI never sees it.
+# One-time manual bootstrap (Docker install, /opt/n8n/.env, owner account) must be done first: infra/n8n/README.md.
+name: Deploy n8n
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - infra/n8n/docker-compose.yml
+      - infra/n8n/Caddyfile
+  workflow_dispatch:
+
+concurrency: deploy-n8n
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment: production
+    env:
+      SSH: ssh -i ~/.ssh/deploy_key -p ${{ secrets.VPS_PORT }} -o UserKnownHostsFile=~/.ssh/known_hosts
+      TARGET: ${{ secrets.VPS_USER }}@${{ secrets.VPS_HOST }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Configure SSH
+        run: |
+          install -m 700 -d ~/.ssh
+          printf '%s\n' "${{ secrets.VPS_SSH_KEY }}" > ~/.ssh/deploy_key && chmod 600 ~/.ssh/deploy_key
+          printf '%s\n' "${{ secrets.VPS_KNOWN_HOSTS }}" > ~/.ssh/known_hosts
+
+      - name: Upload config
+        run: |
+          scp -i ~/.ssh/deploy_key -P ${{ secrets.VPS_PORT }} -o UserKnownHostsFile=~/.ssh/known_hosts \
+            infra/n8n/docker-compose.yml infra/n8n/Caddyfile "$TARGET:/opt/n8n/"
+
+      - name: Restart stack
+        run: |
+          $SSH "$TARGET" 'set -e
+            cd /opt/n8n
+            test -f .env || { echo "/opt/n8n/.env missing: do the manual bootstrap first"; exit 1; }
+            docker compose pull
+            docker compose up -d --remove-orphans
+            # Caddyfile is bind-mounted; reload so changes apply without recreating the container.
+            docker compose exec -T caddy caddy reload --config /etc/caddy/Caddyfile
+            docker compose ps'
+
+      - name: Smoke test
+        run: |
+          sleep 15
+          code=$(curl -s -o /dev/null -w '%{http_code}' "https://${{ vars.N8N_HOST }}/webhook/ci-smoke-nonexistent")
+          echo "webhook path -> $code (expect 404)"; test "$code" = 404
+          code=$(curl -s -o /dev/null -w '%{http_code}' "https://${{ vars.N8N_HOST }}/rest/settings")
+          echo "private path -> $code (expect 401)"; test "$code" = 401

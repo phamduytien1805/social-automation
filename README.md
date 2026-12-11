@@ -60,3 +60,9 @@ Meta app setup for Facebook login:
 ## Security notes
 - Never prefix a secret with `NEXT_PUBLIC_`. Server secrets are only read via `getServerEnv()` (imports `server-only`).
 - RLS is enabled on every table; secrets and `n8n_*` tables have no user policies and no grants (service role only).
+
+## CI/CD
+- **App**: Vercel deploys every push (production on `main`).
+- **CI** (`.github/workflows/ci.yml`): every push/PR runs typecheck, lint, unit tests, build (dummy env), then RLS tests against a throwaway local Supabase.
+- **DB migrations** (`.github/workflows/db-migrate.yml`): push to `main` touching `supabase/migrations/**` runs `supabase db push --remote` (dry run first). Needs `production` environment secrets `SUPABASE_ACCESS_TOKEN` (supabase.com → Account → Access Tokens), `SUPABASE_DB_PASSWORD`, and variable `SUPABASE_PROJECT_REF`. Keep migrations backward-compatible: Vercel deploys the new code at the same time.
+- **n8n** (`.github/workflows/deploy-n8n.yml`): see `infra/n8n/README.md` → CI/CD.
