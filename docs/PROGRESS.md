@@ -18,7 +18,7 @@
 | 2. Walking skeleton (FB text) | done (verified in production 2026-12-11) |
 | 3. Provisioning (reconcile) | done (verified in production 2026-12-11) |
 | 4a. Media upload + Instagram (+ FB photo posts) | done, pending e2e on production |
-| 4b. Threads | done, pending e2e on production |
+| 4b. Threads | done (verified in production 2026-12-11) |
 | 5. Composer + media + Publish Now | not started |
 | 6. Scheduling | not started |
 | 7. Hardening | not started |
@@ -36,6 +36,7 @@ Mark each [x] when the user confirms. Phase 2 starts when all are done.
 - Record here (non-secret): Vercel domain = https://social.brewthings.dev, n8n domain = n8n.brewthings.dev, Threads separate app = no (same app as Page+IG)
 
 ## Log
+- 2026-12-11: **Phase 4b verified in production by the user**: Threads connect + publish work end to end ("works as expected"). Gotcha hit on the way: Meta error 1349168 "URL Blocked: redirect URI is not whitelisted" = the Threads use case's Redirect Callback URL was not saved (must be typed then Enter to become a chip, then Save; must exactly equal `APP_BASE_URL` + `/api/social/threads/callback`, https only, so Threads connect cannot be tested on http://127.0.0.1). Still unverified: first Vercel Cron refresh run (only refreshes tokens within 7 days of expiry, so first real refresh is ~53 days after connect), uninstall/delete callbacks from Meta. Next: Phase 5 (composer: drafts, edit, history, retry failed targets) on the user's go-ahead.
 - 2026-12-11: **Phase 4b (Threads) implemented** (connect, token refresh cron, template v3, composer, uninstall/delete callbacks). All local checks + live n8n verification pass; see the Phase 4b section. Pending the user's Meta settings, env vars, push and a real publish.
 - 2026-12-11: **Phase 4a verified in production by the user**: image upload + Instagram publish (container → status poll → media_publish → permalink) and Facebook photo posts work end to end via the auto-upgraded workflow (template v2). Phase 4b (Threads) started next.
 - 2026-12-11: **First real end-to-end publish succeeded**: Quick text post → dispatch → auto-provisioned n8n workflow → Facebook Page "Mãi là Chú Tư" (100286995133063) → result callback. Phase 2 + Phase 3 verified in production. Instagram not published yet: Phase 4 (Instagram requires media, so it is bundled with image upload). Phase 4 started next.
@@ -252,7 +253,7 @@ Meta docs checked via WebFetch: Graph versions page lists v26.0 (2026-07-29) as 
 
 ---
 
-## Phase 4a (Image upload + Instagram publishing + Facebook photo posts): done (pending e2e on production)
+## Phase 4a (Image upload + Instagram publishing + Facebook photo posts): done (verified in production 2026-12-11)
 
 ### Built
 - **Migration** `20261213000001_phase4a_media.sql`: bucket `post-media` now JPEG only, 8 MiB; `post_media.post_id` nullable (media is uploaded before the post exists; RLS insert/update policies allow `post_id is null` or an own post), unique `storage_path`; `claim_dispatch` also returns `platform_container_id` (function dropped and recreated, still service role only). Types regenerated.
@@ -304,7 +305,7 @@ Integration tests (mocked Meta/n8n) cover: upload URL path scoped to the caller,
 
 ---
 
-## Phase 4b (Threads: connect + publish text and single-image posts): done (pending e2e on production)
+## Phase 4b (Threads: connect + publish text and single-image posts): done (verified in production 2026-12-11)
 
 ### Built
 - **Threads client** `src/services/threads/threads.ts` (pure, fetch injectable): authorize URL, code exchange, long-lived exchange, refresh, `/me`. Big numeric `user_id` kept exact (quoted before JSON parse). `signed-request.ts` verifies Meta `signed_request` (HMAC-SHA256, timing-safe). `threads.server.ts` wires env.
