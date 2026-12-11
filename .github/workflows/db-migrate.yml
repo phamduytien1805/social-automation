@@ -1,4 +1,7 @@
 # Applies new supabase/migrations/* to the hosted Supabase project.
+# Least privilege: uses only this project's Postgres connection string (no account-wide SUPABASE_ACCESS_TOKEN).
+# SUPABASE_DB_URL must be the **Session pooler** URI (IPv4; GitHub runners have no IPv6, the direct host is IPv6-only):
+#   Dashboard > Connect > Session pooler, password filled in, URL-encoded if it has special characters.
 # Note: Vercel deploys the app in parallel on the same push; keep migrations backward-compatible
 # (add columns/tables first, remove old ones in a later push).
 name: DB migrations
@@ -16,8 +19,6 @@ jobs:
   migrate:
     runs-on: ubuntu-latest
     environment: production
-    env:
-      SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4
@@ -27,6 +28,10 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - name: Dry run
-        run: pnpm supabase db push --remote=${{ vars.SUPABASE_PROJECT_REF }} -p "${{ secrets.SUPABASE_DB_PASSWORD }}" --dry-run
+        run: pnpm supabase db push --remote="$SUPABASE_DB_URL" --dry-run
+        env:
+          SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
       - name: Apply
-        run: pnpm supabase db push --remote=${{ vars.SUPABASE_PROJECT_REF }} -p "${{ secrets.SUPABASE_DB_PASSWORD }}"
+        run: pnpm supabase db push --remote="$SUPABASE_DB_URL"
+        env:
+          SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}

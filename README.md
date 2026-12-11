@@ -64,5 +64,5 @@ Meta app setup for Facebook login:
 ## CI/CD
 - **App**: Vercel deploys every push (production on `main`).
 - **CI** (`.github/workflows/ci.yml`): every push/PR runs typecheck, lint, unit tests, build (dummy env), then RLS tests against a throwaway local Supabase.
-- **DB migrations** (`.github/workflows/db-migrate.yml`): push to `main` touching `supabase/migrations/**` runs `supabase db push --remote` (dry run first). Needs `production` environment secrets `SUPABASE_ACCESS_TOKEN` (supabase.com → Account → Access Tokens), `SUPABASE_DB_PASSWORD`, and variable `SUPABASE_PROJECT_REF`. Keep migrations backward-compatible: Vercel deploys the new code at the same time.
+- **DB migrations** (`.github/workflows/db-migrate.yml`): push to `main` touching `supabase/migrations/**` runs `supabase db push --remote` (dry run first). Needs one `production` environment secret: `SUPABASE_DB_URL` = the **Session pooler** connection string (Dashboard → Connect → Session pooler; IPv4, since GitHub runners have no IPv6), with the DB password filled in and URL-encoded. No account-wide access token is used. Keep migrations backward-compatible: Vercel deploys the new code at the same time.
 - **n8n** (`.github/workflows/deploy-n8n.yml`): see `infra/n8n/README.md` → CI/CD.
