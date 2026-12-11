@@ -13,10 +13,13 @@ const payloadSchema = z.object({
       access_token: z.string(),
       tasks: z.array(z.string()).default([]),
       instagram_business_account_id: z.string().nullable().default(null),
+      instagram_username: z.string().nullable().default(null),
+      instagram_picture_url: z.string().nullable().default(null),
     }),
   ),
 });
-export type ConnectPayload = z.infer<typeof payloadSchema>;
+export type ConnectPayload = z.input<typeof payloadSchema>;
+type ParsedPayload = z.output<typeof payloadSchema>;
 
 const aad = (id: string) => `connect-session:${id}`;
 
@@ -30,7 +33,7 @@ export async function createConnectSession(userId: string, payload: ConnectPaylo
 }
 
 /** Returns null when missing, expired, or not owned by `userId`. */
-export async function loadConnectSession(userId: string, id: string): Promise<ConnectPayload | null> {
+export async function loadConnectSession(userId: string, id: string): Promise<ParsedPayload | null> {
   if (!z.uuid().safeParse(id).success) return null;
   const { data, error } = await createAdminClient()
     .from("social_connect_sessions")

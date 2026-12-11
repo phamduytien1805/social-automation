@@ -3,7 +3,11 @@
  * Verified 2026-12-11 against Meta docs: dialog `https://www.facebook.com/{ver}/dialog/oauth` (client_id,
  * redirect_uri, state, response_type=code, scope | config_id); code exchange and long-lived exchange are both
  * `GET graph.facebook.com/{ver}/oauth/access_token` (grant_type=fb_exchange_token for the latter);
- * `GET /me/accounts`; `POST /{page-id}/feed` (message) returns `{id}`.
+ * `GET /me/accounts`; `POST /{page-id}/feed` (message) returns `{id}`; `POST /{page-id}/photos` (url, caption) returns
+ * `{id, post_id}`; Instagram: `POST /{ig}/media` (image_url, caption), `GET /{container}?fields=status_code`
+ * (IN_PROGRESS|FINISHED|ERROR|EXPIRED|PUBLISHED), `POST /{ig}/media_publish` (creation_id), 100 posts / 24 h.
+ * IG profile fields (`username`, `profile_picture_url`) are read with the parent Page token (from prior knowledge,
+ * the docs page for the IG User node returned 404 when fetched).
  */
 import { z } from "zod";
 
@@ -72,6 +76,12 @@ const accountsResponse = z.object({
 });
 export type FacebookPage = z.infer<typeof pageSchema>;
 
+const igProfileSchema = z.object({ id: z.string().optional(), username: z.string().optional(), profile_picture_url: z.string().optional() }).loose();
+export interface InstagramProfile {
+  username: string | null;
+  pictureUrl: string | null;
+}
+
 export function createGraphClient(cfg: GraphConfig) {
   const doFetch = cfg.fetch ?? fetch;
   const base = `https://graph.facebook.com/${cfg.version}`;
@@ -109,6 +119,18 @@ export function createGraphClient(cfg: GraphConfig) {
       u.searchParams.set("client_secret", cfg.appSecret);
       u.searchParams.set("fb_exchange_token", shortToken);
       return (await get(u.toString(), tokenResponse)).access_token;
+    },
+    /** Username + avatar of a linked Instagram account, read with that Page's token. Never throws: falls back to nulls. */
+    async getInstagramProfile(igUserId: string, pageToken: string): Promise<InstagramProfile> {
+      try {
+        const u = new URL(`${base}/${encodeURIComponent(igUserId)}`);
+        u.searchParams.set("fields", "username,profile_picture_url");
+        u.searchParams.set("access_token", pageToken);
+        const r = await get(u.toString(), igProfileSchema);
+        return { username: r.username ?? null, pictureUrl: r.profile_picture_url ?? null };
+      } catch {
+        return { username: null, pictureUrl: null };
+      }
     },
     /** All Pages the user granted (follows paging). Page tokens derived from a long-lived user token do not expire. */
     async listPages(userToken: string): Promise<FacebookPage[]> {

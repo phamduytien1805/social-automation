@@ -56,7 +56,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ e
         </Card>
       )}
       {!accounts?.length && (
-        <Card><CardHeader><CardTitle>No accounts yet</CardTitle><CardDescription>Connect a Facebook Page to start publishing.</CardDescription></CardHeader></Card>
+        <Card><CardHeader><CardTitle>No accounts yet</CardTitle><CardDescription>Connect a Facebook Page (and its Instagram account) to start publishing.</CardDescription></CardHeader></Card>
       )}
       <div className="grid gap-4 md:grid-cols-2">
         {accounts?.map((a) => {
@@ -65,12 +65,12 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ e
             <Card key={a.id}>
               <CardHeader>
                 <CardTitle className="flex items-center gap-2"><Icon className="size-5" /> {a.display_name ?? a.platform_account_id}</CardTitle>
-                <CardDescription>ID {a.platform_account_id} · connected {new Date(a.created_at).toLocaleDateString("en-US")}</CardDescription>
+                <CardDescription>{a.platform} · ID {a.platform_account_id} · connected {new Date(a.created_at).toLocaleDateString("en-US")}</CardDescription>
               </CardHeader>
               <CardContent className="flex items-center justify-between gap-2">
                 <Badge variant={statusVariant[a.status as keyof typeof statusVariant] ?? "secondary"}>{a.status.replace("_", " ")}</Badge>
                 <div className="flex gap-2">
-                  {a.platform === "facebook" && (
+                  {(a.platform === "facebook" || a.platform === "instagram") && (
                     <form action="/api/social/facebook/connect" method="post">
                       <Button type="submit" variant="outline" size="sm">Reconnect</Button>
                     </form>

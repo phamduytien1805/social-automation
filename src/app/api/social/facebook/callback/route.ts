@@ -32,13 +32,21 @@ export async function GET(request: NextRequest) {
     if (pages.length === 0) return finish(back("No Facebook Pages were granted. Select at least one Page in the dialog."));
     await purgeExpiredConnectSessions(user.id);
     const id = await createConnectSession(user.id, {
-      pages: pages.map((p) => ({
-        id: p.id,
-        name: p.name,
-        access_token: p.access_token,
-        tasks: p.tasks ?? [],
-        instagram_business_account_id: p.instagram_business_account?.id ?? null,
-      })),
+      pages: await Promise.all(
+        pages.map(async (p) => {
+          const igId = p.instagram_business_account?.id ?? null;
+          const ig = igId ? await client.getInstagramProfile(igId, p.access_token) : null;
+          return {
+            id: p.id,
+            name: p.name,
+            access_token: p.access_token,
+            tasks: p.tasks ?? [],
+            instagram_business_account_id: igId,
+            instagram_username: ig?.username ?? null,
+            instagram_picture_url: ig?.pictureUrl ?? null,
+          };
+        }),
+      ),
     });
     return finish(relativeRedirect(`/dashboard/social-accounts/connect/facebook?session=${id}`));
   } catch (e) {
