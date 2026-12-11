@@ -21,7 +21,7 @@
 | 4b. Threads | done (verified in production 2026-12-11) |
 | 5. Composer + post history + per-target retry | done (in use in production 2026-12-11; failed-retry / unknown flows not explicitly exercised) |
 | 6. Scheduling | done (verified in production 2026-12-11) |
-| 7. Hardening | done, pending e2e on production |
+| 7. Hardening | done (verified in production 2026-12-11) |
 
 ## Pre-Phase-2 setup checklist (user tasks, given 2026-12-10)
 Mark each [x] when the user confirms. Phase 2 starts when all are done.
@@ -36,6 +36,7 @@ Mark each [x] when the user confirms. Phase 2 starts when all are done.
 - Record here (non-secret): Vercel domain = https://social.brewthings.dev, n8n domain = n8n.brewthings.dev, Threads separate app = no (same app as Page+IG)
 
 ## Log
+- 2026-12-11: **Phase 7 verified in production by the user; all 7 phases done.** Push, hosted migration and the Custom Access Token hook (`public.reject_password_sessions`) enabled; Facebook and email-link login still work. Gotcha: GitHub push protection blocked the first push because a redaction unit test fixture contained a Supabase-format `sb_secret_...` string (the local-dev sample key, not a real one); the fixture is now built at runtime from a fake value and the unpushed commit was amended. Never put realistic key literals in tests. Not yet observed in production: a retry-time container check on a real failed IG/Threads target, the first 03:30 UTC media cleanup run, Sentry (off, no DSN), the first Threads token refresh (~53 days after connect).
 - 2026-12-11: **Phase 7 (hardening) implemented**: retry-time container check (no duplicate IG/Threads posts), daily orphaned-media cleanup (pg_cron + internal route), passwordless enforcement (Custom Access Token hook + proxy defence), secret redaction on every log/error sink, optional Sentry (off by default). New migration `20261216000001_phase7_hardening.sql`. All local checks pass (see the Phase 7 section); pending the user's push, the hosted Auth hook step and a real failed-retry on production.
 - 2026-12-11: **Phase 6 verified in production by the user**: pg_cron + pg_net + Vault trigger (`dispatch_url`, `dispatch_secret` = Vercel `CRON_SECRET`) dispatches scheduled posts end to end. Phase 5 composer is in use in production (drafts/publish); the failed-retry and unknown flows were not explicitly exercised. (Note: the Phase 5/6 log entries were originally mis-dated 2026-12-14/15 by the implementing agent; corrected to 2026-12-11. Migration filenames keep their 20261214/20261215 prefixes.) Next: Phase 7 hardening on the user's go-ahead.
 - 2026-12-11: **Phase 6 implemented** (schedule from the composer in the browser's local time, edit / reschedule / unschedule / cancel / publish-now of scheduled posts, `POST /api/internal/dispatch`, pg_cron + pg_net + Vault trigger, local-time display, Scheduled filter). New migration `20261215000001_phase6_scheduling.sql`. All local checks pass (see the Phase 6 section); pending the user's push, the ONE-TIME Vault SQL on hosted Supabase and a real scheduled publish on production.
@@ -454,7 +455,7 @@ Existing integration tests that seed `template_version: 2` were bumped to 3 (oth
 8. Race check (optional): open a scheduled post due in ~3 minutes in two tabs; after it was published press **Unschedule** in the stale tab: expect an error message ("no longer scheduled ... already publishing") and no change.
 9. Validation: Schedule with a time in the past or less than 2 minutes ahead, or more than 60 days ahead, is refused; Instagram without an image or an over-long Threads caption is refused with the same messages as Publish now.
 
-## Phase 7 (Hardening): done (pending e2e on production)
+## Phase 7 (Hardening): done (verified in production 2026-12-11)
 
 ### Built
 - **Migration** `supabase/migrations/20261216000001_phase7_hardening.sql` (all functions SECURITY DEFINER, `search_path=''`, service role only except the Auth hook):
