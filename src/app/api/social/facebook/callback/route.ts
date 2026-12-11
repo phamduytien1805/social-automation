@@ -43,7 +43,7 @@ export async function GET(request: NextRequest) {
     return finish(relativeRedirect(`/dashboard/social-accounts/connect/facebook?session=${id}`));
   } catch (e) {
     // Never log tokens; GraphError messages come from Meta and contain none.
-    console.error("[facebook-connect] callback failed:", e instanceof Error ? e.message : "unknown");
+    console.error("[facebook-connect] callback failed:", e instanceof Error ? `${e.name}: ${e.message}` : "unknown");
     return finish(back("Could not complete the Facebook connection. Please try again."));
   }
 }

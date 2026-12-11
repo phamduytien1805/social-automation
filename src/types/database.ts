@@ -25,14 +25,14 @@ export type Database = {
           Tables: {
             "n8n_credentials": {
                   Row: {
-                    "created_at": string,"id": string,"kind": string,"n8n_credential_id": string,"social_account_id": string | null,"updated_at": string,"user_id": string
+                    "created_at": string,"id": string,"kind": string,"n8n_credential_id": string,"social_account_id": string | null,"token_fingerprint": string | null,"updated_at": string,"user_id": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "created_at"?: string,"id"?: string,"kind"?: string,"n8n_credential_id": string,"social_account_id"?: string | null,"updated_at"?: string,"user_id": string
+                    "created_at"?: string,"id"?: string,"kind"?: string,"n8n_credential_id": string,"social_account_id"?: string | null,"token_fingerprint"?: string | null,"updated_at"?: string,"user_id": string
                   }
                   Update: {
-                    "created_at"?: string,"id"?: string,"kind"?: string,"n8n_credential_id"?: string,"social_account_id"?: string | null,"updated_at"?: string,"user_id"?: string
+                    "created_at"?: string,"id"?: string,"kind"?: string,"n8n_credential_id"?: string,"social_account_id"?: string | null,"token_fingerprint"?: string | null,"updated_at"?: string,"user_id"?: string
                   }
                   Relationships: [
                     {
@@ -59,14 +59,14 @@ isOneToOne: true
                   ]
                 },"n8n_workflows": {
                   Row: {
-                    "created_at": string,"id": string,"last_reconcile_error": string | null,"last_reconciled_at": string | null,"n8n_workflow_id": string | null,"rendered_hash": string | null,"template_version": number | null,"updated_at": string,"user_id": string,"webhook_path": string | null
+                    "created_at": string,"id": string,"last_reconcile_error": string | null,"last_reconciled_at": string | null,"lock_expires_at": string | null,"lock_token": string | null,"n8n_workflow_id": string | null,"rendered_hash": string | null,"retired_credential_ids": (string)[],"template_version": number | null,"updated_at": string,"user_id": string,"webhook_path": string | null
                   }
                   ComputedFields: never
                   Insert: {
-                    "created_at"?: string,"id"?: string,"last_reconcile_error"?: string | null,"last_reconciled_at"?: string | null,"n8n_workflow_id"?: string | null,"rendered_hash"?: string | null,"template_version"?: number | null,"updated_at"?: string,"user_id": string,"webhook_path"?: string | null
+                    "created_at"?: string,"id"?: string,"last_reconcile_error"?: string | null,"last_reconciled_at"?: string | null,"lock_expires_at"?: string | null,"lock_token"?: string | null,"n8n_workflow_id"?: string | null,"rendered_hash"?: string | null,"retired_credential_ids"?: (string)[],"template_version"?: number | null,"updated_at"?: string,"user_id": string,"webhook_path"?: string | null
                   }
                   Update: {
-                    "created_at"?: string,"id"?: string,"last_reconcile_error"?: string | null,"last_reconciled_at"?: string | null,"n8n_workflow_id"?: string | null,"rendered_hash"?: string | null,"template_version"?: number | null,"updated_at"?: string,"user_id"?: string,"webhook_path"?: string | null
+                    "created_at"?: string,"id"?: string,"last_reconcile_error"?: string | null,"last_reconciled_at"?: string | null,"lock_expires_at"?: string | null,"lock_token"?: string | null,"n8n_workflow_id"?: string | null,"rendered_hash"?: string | null,"retired_credential_ids"?: (string)[],"template_version"?: number | null,"updated_at"?: string,"user_id"?: string,"webhook_path"?: string | null
                   }
                   Relationships: [
                     
@@ -233,13 +233,19 @@ isOneToOne: true
             [_ in never]: never
           }
           Functions: {
-            "claim_dispatch":
+            "acquire_n8n_reconcile_lock":
+{ Args: { "p_ttl_seconds"?: number,"p_user_id": string }; Returns: string
+                           },
+"claim_dispatch":
 { Args: { "p_dispatch_id": string,"p_user_id": string }; Returns: {
               "attempt_count": number,"caption": string,"platform": string,"platform_account_id": string,"post_id": string,"social_account_id": string,"target_id": string
             }[]
                            },
 "recompute_post_status":
 { Args: { "p_post_id": string }; Returns: string
+                           },
+"release_n8n_reconcile_lock":
+{ Args: { "p_token": string,"p_user_id": string }; Returns: undefined
                            }
           }
           Enums: {

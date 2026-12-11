@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { admin, anon, createTestUser, deleteTestUser, stackIsUp, type TestUser } from "./helpers";
 
@@ -188,6 +189,25 @@ describe.skipIf(!up)("RLS isolation (local Supabase)", () => {
       await svc.from("posts").update({ status: "draft" }).eq("id", pid);
       const del2 = await A.client.from("post_targets").delete().eq("id", own.data!.id).select();
       expect(del2.data).toHaveLength(1);
+    });
+  });
+
+  describe("n8n reconcile lock RPCs", () => {
+    it("are service-role only; the lease is exclusive and releasable", async () => {
+      const uid = A.id;
+      expect((await A.client.rpc("acquire_n8n_reconcile_lock", { p_user_id: uid })).error).not.toBeNull();
+      expect((await anon().rpc("acquire_n8n_reconcile_lock", { p_user_id: uid })).error).not.toBeNull();
+      expect((await A.client.rpc("release_n8n_reconcile_lock", { p_user_id: uid, p_token: randomUUID() })).error).not.toBeNull();
+      const t1 = await svc.rpc("acquire_n8n_reconcile_lock", { p_user_id: uid, p_ttl_seconds: 60 });
+      expect(t1.data).toBeTruthy();
+      expect((await svc.rpc("acquire_n8n_reconcile_lock", { p_user_id: uid, p_ttl_seconds: 60 })).data).toBeNull();
+      await svc.rpc("release_n8n_reconcile_lock", { p_user_id: uid, p_token: randomUUID() }); // wrong token: no effect
+      expect((await svc.rpc("acquire_n8n_reconcile_lock", { p_user_id: uid, p_ttl_seconds: 60 })).data).toBeNull();
+      await svc.rpc("release_n8n_reconcile_lock", { p_user_id: uid, p_token: t1.data! });
+      const t2 = await svc.rpc("acquire_n8n_reconcile_lock", { p_user_id: uid, p_ttl_seconds: 60 });
+      expect(t2.data).toBeTruthy();
+      await svc.rpc("release_n8n_reconcile_lock", { p_user_id: uid, p_token: t2.data! });
+      await svc.from("n8n_workflows").delete().eq("user_id", uid);
     });
   });
 

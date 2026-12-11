@@ -1,5 +1,6 @@
 import "server-only";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { adminError } from "@/lib/supabase/admin-error";
 import type { ResultsBody } from "@/lib/validation/internal";
 import { normalizeError } from "./error";
 
@@ -18,7 +19,7 @@ export async function applyResults(userId: string, body: ResultsBody): Promise<R
     const err = normalizeError(r.error);
     const now = new Date().toISOString();
     const ok = r.status === "published";
-    const { data: t } = await db
+    const { data: t, error: tErr } = await db
       .from("post_targets")
       .update({
         status: ok ? "published" : "failed",
@@ -32,12 +33,13 @@ export async function applyResults(userId: string, body: ResultsBody): Promise<R
       .eq("status", "publishing")
       .select("id, post_id, social_account_id, claimed_at")
       .maybeSingle();
+    if (tErr) throw adminError("update post target", tErr);
     if (!t) {
       outcomes.push({ target_id: r.target_id, applied: false });
       continue;
     }
     postIds.add(t.post_id);
-    await db.from("publish_attempts").insert({
+    const { error: aErr } = await db.from("publish_attempts").insert({
       target_id: t.id,
       user_id: userId,
       n8n_execution_id: body.execution_id ?? null,
@@ -46,8 +48,10 @@ export async function applyResults(userId: string, body: ResultsBody): Promise<R
       outcome: ok ? "success" : "failed",
       error: ok ? null : (err?.message ?? "Publish failed"),
     });
+    if (aErr) adminError("insert publish attempt", aErr); // logged; the target update already succeeded
     if (!ok && err?.invalidToken) {
-      await db.from("social_accounts").update({ status: "needs_reconnect" }).eq("id", t.social_account_id).eq("user_id", userId);
+      const { error: nErr } = await db.from("social_accounts").update({ status: "needs_reconnect" }).eq("id", t.social_account_id).eq("user_id", userId);
+      if (nErr) adminError("mark account needs_reconnect", nErr);
     }
     outcomes.push({ target_id: r.target_id, applied: true });
   }

@@ -1,5 +1,6 @@
 import "server-only";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { adminError } from "@/lib/supabase/admin-error";
 
 export interface JobTarget {
   target_id: string;
@@ -14,6 +15,6 @@ export interface JobTarget {
 /** Atomic queued -> publishing claim via RPC. A repeat call returns []. */
 export async function claimDispatch(userId: string, dispatchId: string): Promise<JobTarget[]> {
   const { data, error } = await createAdminClient().rpc("claim_dispatch", { p_user_id: userId, p_dispatch_id: dispatchId });
-  if (error) throw new Error("claim failed");
+  if (error) throw adminError("claim dispatch", error);
   return data ?? [];
 }

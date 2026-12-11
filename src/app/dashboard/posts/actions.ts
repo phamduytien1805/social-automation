@@ -4,6 +4,7 @@ import { randomUUID } from "node:crypto";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { adminError } from "@/lib/supabase/admin-error";
 import { createClient } from "@/lib/supabase/server";
 import { dispatchToN8n } from "@/services/publishing/dispatch";
 
@@ -33,7 +34,10 @@ export async function createQuickPost(_prev: QuickPostState, formData: FormData)
   if (!accounts || accounts.length !== new Set(parsed.data.accountIds).size) return { error: "Some selected Pages are not active" };
 
   const { data: post, error: pErr } = await db.from("posts").insert({ user_id: user.id, caption: parsed.data.caption }).select("id").single();
-  if (pErr || !post) return { error: "Could not create the post" };
+  if (pErr || !post) {
+    adminError("create post", pErr);
+    return { error: "Could not create the post" };
+  }
 
   const dispatchId = randomUUID();
   const now = new Date().toISOString();
@@ -48,7 +52,10 @@ export async function createQuickPost(_prev: QuickPostState, formData: FormData)
       dispatch_id: dispatchId,
     })),
   );
-  if (tErr) return { error: "Could not queue the post" };
+  if (tErr) {
+    adminError("queue post targets", tErr);
+    return { error: "Could not queue the post" };
+  }
   await db.rpc("recompute_post_status", { p_post_id: post.id });
 
   const result = await dispatchToN8n(user.id, dispatchId);
