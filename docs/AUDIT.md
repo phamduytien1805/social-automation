@@ -1,6 +1,6 @@
 # Product + Technical Audit
 
-**Status update 2026-12-11 (Audit fixes A):** items marked FIXED below were implemented after the audit (see docs/PROGRESS.md, "Audit fixes A"). Everything else is as originally audited.
+**Status update 2026-12-11 (Audit fixes A):** items marked FIXED below were implemented after the audit (see docs/PROGRESS.md, "Audit fixes A"). Items marked FIXED (B) were implemented in **Audit fixes B** (owner-approved: sign-up allowlist, alerts banner + email, 6 h missed-window cutoff, delete my account). Everything else is as originally audited.
 
 Date: 2026-12-11. Read-only audit (no code, migration or config changed; only this file was created).
 Method: code trace UI -> server action/route -> service -> DB/RPC -> n8n template -> callback; local checks run; Meta docs fetched 2026-12-11.
@@ -35,10 +35,10 @@ Ground rules from the owner (audited against, not re-litigated): personal, non-c
 | Logout | COMPLETE | `src/app/auth/logout/route.ts` (POST) | No CSRF token; SameSite=Lax cookies make cross-site logout POST ineffective | L | P3 | none | - |
 | Session + protected routes | COMPLETE | `src/proxy.ts`, `src/lib/supabase/proxy.ts:35-48` (getUser, not getSession; gate on `/dashboard`), `dashboard/layout.tsx` re-checks | Proxy gates only `/dashboard`; every `/api/*` handler does its own auth (verified: media, social, internal) | L | - | Keep the rule "every route authenticates itself" | - |
 | Password rejection | COMPLETE | `reject_password_sessions` (migration 20261216), `src/lib/auth/amr.ts`, proxy signOut | Hook enabled in prod per PROGRESS (not verifiable here). `supabase/config.jsonc` has no hook entry for local (local relies on proxy defence) | L | P3 | Add the hook to config.jsonc so local/CI matches prod | one config block |
-| Registration | COMPLETE (by design) | first login creates user; `handle_new_user` trigger | `enable_signup: true` + magic link means ANY email can create an account and make the app send mail through the Gmail SMTP. Harm is capped (connecting Meta needs Tester status) but it is an open door | M | P2 | OWNER DECISION: restrict sign-up (before-user-created hook with an email allowlist) | pg function + hook config, S |
+| Registration | COMPLETE (by design) | first login creates user; `handle_new_user` trigger | `enable_signup: true` + magic link means ANY email can create an account and make the app send mail through the Gmail SMTP. Harm is capped (connecting Meta needs Tester status) but it is an open door | M | P2 | OWNER DECISION: restrict sign-up (before-user-created hook with an email allowlist) **FIXED (B)**: `allowed_emails` + `ALLOWED_EMAILS` env, enforced in the login action and both auth callbacks, plus the `public.allowlist_signup` Auth hook (owner enables it on hosted) | pg function + hook config, S |
 | Password reset | N/A | passwordless by design | - | - | - | - | - |
 | Profile | PARTIAL | `settings/actions.ts`, `profile-form.tsx`; column grant only `full_name` | `profiles.email` is never re-synced when the auth email changes (no email-change UI anyway) | L | P3 | ignore | - |
-| Account deletion | MISSING | no code path; grep for deleteUser = none | Deleting an auth user cascades rows but leaves: the user's active n8n workflow + credentials holding live page tokens, and storage objects (the 24 h orphan cleanup eventually removes objects) | M | P2 | Add "Delete account": reconcile to zero accounts, delete n8n workflow + credentials, `auth.admin.deleteUser`, purge storage prefix | service fn + settings danger zone, M |
+| Account deletion | MISSING | no code path; grep for deleteUser = none | Deleting an auth user cascades rows but leaves: the user's active n8n workflow + credentials holding live page tokens, and storage objects (the 24 h orphan cleanup eventually removes objects) | M | P2 | Add "Delete account": reconcile to zero accounts, delete n8n workflow + credentials, `auth.admin.deleteUser`, purge storage prefix **FIXED (B)**: Settings > Delete account (type DELETE) | service fn + settings danger zone, M |
 | RLS / tenant isolation | COMPLETE | migrations 02, 06 (grant narrowing); `tests/rls/*` (43 pass) | Residual: `post_media` insert/update policy does not constrain `storage_path` to the caller's prefix (a user could point a row at another user's object path; needs a guessable UUID path, so low). `posts.status` no longer user-writable (good) | L | P2 | `check (storage_path like user_id::text || '/%')` on post_media | 1 migration, S |
 
 ### B. Social accounts
@@ -86,7 +86,7 @@ Ground rules from the owner (audited against, not re-litigated): personal, non-c
 | Month view | COMPLETE | `dashboard/calendar/*`, `lib/calendar.ts` (UTC grid, widened query window, 500 row cap) | "Current month" is computed in UTC on the server, so around month end it can differ from the browser's | L | P3 | pass month from client | - |
 | Week/day views, drag-reschedule | MISSING | month grid + agenda only | - | L | P3 | optional | - |
 | Reschedule / unschedule / cancel / publish now | COMPLETE | `reschedule-form.tsx`, RPCs `schedule_post`, `unschedule_post`, `cancel_scheduled_post`, `publish_draft`; all re-check `locked` against the dispatcher | - | - | - | - | - |
-| Missed windows | PARTIAL | `claim_due_targets` claims every `due_at <= now()` with no upper bound | After an outage a post from days ago publishes late with no warning | M | P2 | Cutoff (e.g. >6 h late -> mark failed "missed window", user retries) | add condition + message in RPC, S |
+| Missed windows | PARTIAL | `claim_due_targets` claims every `due_at <= now()` with no upper bound | After an outage a post from days ago publishes late with no warning | M | P2 | Cutoff (e.g. >6 h late -> mark failed "missed window", user retries) **FIXED (B)** in `claim_due_targets` (migration 20261219000003) | add condition + message in RPC, S |
 | Dispatcher health | PARTIAL | pg_cron every minute -> `trigger_dispatch()` (returns null silently when Vault secrets are missing) | No heartbeat: if pg_net/Vault/Vercel is down, nothing alerts | H | P1 | Record last successful cycle in a table; show on Activity; email if >10 min stale with due posts | S-M |
 
 ### F. Publishing engine and n8n
@@ -129,7 +129,7 @@ Ground rules from the owner (audited against, not re-litigated): personal, non-c
 
 | Feature | Status | Evidence | Problem | Impact | Pri | Recommendation | Sketch |
 |---|---|---|---|---|---|---|---|
-| Email / in-app | MISSING | no sender, no table (grep notification/sendMail = none) | Failed or missed scheduled posts, needs_reconnect and Threads expiry are visible only if the owner opens the app | H | P1 | Minimum: dashboard banner for failed/unknown/needs_reconnect; then email via the existing Gmail SMTP (nodemailer, or n8n Send Email) on failure and on expiry < 7 days | banner S; email M |
+| Email / in-app | MISSING | no sender, no table (grep notification/sendMail = none) | Failed or missed scheduled posts, needs_reconnect and Threads expiry are visible only if the owner opens the app | H | P1 | Minimum: dashboard banner for failed/unknown/needs_reconnect; then email via the existing Gmail SMTP (nodemailer, or n8n Send Email) on failure and on expiry < 7 days **FIXED (B)**: layout banner + sidebar badges + `notification_outbox` digest e-mails (SMTP env) | banner S; email M |
 
 ### J. Analytics
 
@@ -174,9 +174,9 @@ Facebook video via `file_url` is async on Meta's side: a 200 with an id does not
 |---|---|---|---|---|
 | T1 | High | **FIXED (dc63f18, template v5)** Callback results can be lost (no retry on n8n report nodes) | `kit.ts`, `base.ts` | retryOnFail on report nodes, template v5 |
 | T2 | High | **FIXED (063560a)** Cause of the fetch TypeError: the test seeds used `template_version: 3`, so `dispatchToN8n` self-healed by reconciling against the fake host `n8n.fake.test` (real DNS lookup, `fetch failed`); seeds now use `TEMPLATE_VERSION`. The reconcile assertion was stale. All 96 integration tests pass. (Original finding:) Integration suite red: 5 failures (phase2 x2, phase6 x2: `n8n request failed: POST /credentials (TypeError)` against the fake n8n; reconcile x1: expects node `IG container <id>` which template v4 renamed). Cause of the fetch TypeError not determined (env/harness vs code); one is clearly a stale assertion | `tests/integration/{phase2,phase6,reconcile}.test.ts` | investigate, update stale test; ensure CI runs green |
-| T3 | High | **FIXED for the dispatcher (b85b888)**; alerting/banners still open. No operational alerting / dispatcher heartbeat | `trigger_dispatch()` returns null silently; Sentry off | see E/I |
+| T3 | High | **FIXED for the dispatcher (b85b888); alerting/banners FIXED (B)**. No operational alerting / dispatcher heartbeat | `trigger_dispatch()` returns null silently; Sentry off | see E/I |
 | T4 | Medium | **FIXED (72d9d8f)** Missing FB scope `publish_video` | `graph.ts:19` | add |
-| T5 | Medium | **PARTIALLY FIXED (1768ac2: per-user 2 GB quota + magic-byte check; sign-up allowlist still open)** No rate limiting on authenticated upload endpoints or magic-link triggering beyond Supabase defaults; open sign-up | `api/media/upload-url`, `config.jsonc enable_signup` | per-user quota; signup allowlist |
+| T5 | Medium | **FIXED (1768ac2: per-user 2 GB quota + magic-byte check; B: sign-up allowlist)** No rate limiting on authenticated upload endpoints or magic-link triggering beyond Supabase defaults; open sign-up | `api/media/upload-url`, `config.jsonc enable_signup` | per-user quota; signup allowlist |
 | T6 | Medium | Secret-bearing GET cron routes accept GET (`cleanup-media`, `refresh-tokens`) | route files | acceptable (Bearer secret), but prefer POST only except Vercel cron |
 | T7 | Medium | **FIXED (0ac4326)** Key rotation unusable (current key only) | `crypto.ts:13-19`, `reconcile.ts` | multi-key keyring env |
 | T8 | Medium | Reads on page load perform writes (`sweepStuckTargets`) | `posts/page.tsx` | remove; cron sweeps |
@@ -212,20 +212,20 @@ P1
 1. **FIXED in code (72d9d8f)**: `publish_video` added to `PAGE_SCOPES` (`business_management` kept, owner decision). STILL OWNER ACTION: add `publish_video` to the Meta Login Configuration if `META_CONNECT_CONFIG_ID` is used, reconnect Pages, test a real FB video.
 2. **FIXED (dc63f18)**: `retryOnFail` (5 tries, 5 s) on all report nodes, template v5; results endpoint verified/made idempotent; reconcile auto-upgrades on next dispatch.
 3. **FIXED (063560a)**: see T2. CI (`ci.yml` rls job) already runs `test:rls` and `test:integration`.
-4. Failure/expiry visibility: dashboard banner (failed, unknown, needs_reconnect, expiring) then email. Size S (banner) / M (email, uses existing Gmail SMTP). Owner decision on channel.
+4. **FIXED (B)** Failure/expiry visibility: dashboard banner (failed, unknown, needs_reconnect, expiring) then email. Size S (banner) / M (email, uses existing Gmail SMTP). Owner decision on channel.
 5. **FIXED (b85b888)**: `system_heartbeats`, `getSchedulerHealth()`, Activity page row + stale Notice, `trigger_dispatch()` records the missing-Vault reason. (Email/banner alerting remains item 4.)
 6. Run the production verifications still pending per PROGRESS: multi-image/video template v4 (FB, IG, Threads), retry-time container check, first cleanup run, migration 20261217 applied. Size S, owner action.
 
 P2
 7. Proactive FB/IG token health check + notify. M.
-8. Missed-window cutoff in `claim_due_targets`. S. Owner decision on the threshold.
+8. **FIXED (B)** Missed-window cutoff in `claim_due_targets`. S. Owner decision on the threshold.
 9. Duplicate-post action. S-M.
 10. Search + date filters on posts/history; index on `publish_attempts`. S.
 11. Per-platform success stats on the dashboard. S.
 12. IG `content_publishing_limit` pre-check. S-M.
 13. Auto-retry (once, delayed) for rate-limit failures. M.
-14. Account deletion (including n8n workflow/credentials cleanup). M. Owner decision.
-15. Restrict sign-up (allowlist). S. Owner decision.
+14. **FIXED (B)** Account deletion (including n8n workflow/credentials cleanup). M. Owner decision.
+15. **FIXED (B)** Restrict sign-up (allowlist). S. Owner decision.
 16. **FIXED (0ac4326)**.
 17. **FIXED (2fc2a7e)**.
 18. **FIXED (1768ac2)**.
