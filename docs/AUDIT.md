@@ -1,5 +1,7 @@
 # Product + Technical Audit
 
+**Status update 2026-12-11 (Audit fixes A):** items marked FIXED below were implemented after the audit (see docs/PROGRESS.md, "Audit fixes A"). Everything else is as originally audited.
+
 Date: 2026-12-11. Read-only audit (no code, migration or config changed; only this file was created).
 Method: code trace UI -> server action/route -> service -> DB/RPC -> n8n template -> callback; local checks run; Meta docs fetched 2026-12-11.
 Legend: Status = COMPLETE / PARTIAL / MISSING / BROKEN / NOT APPLICABLE (N/A). Impact H/M/L. Priority P0 (security, data loss, core publishing broken) to P3 (future).
@@ -45,7 +47,7 @@ Ground rules from the owner (audited against, not re-litigated): personal, non-c
 |---|---|---|---|---|---|---|---|
 | Facebook connect + Page selection | COMPLETE | `api/social/facebook/{connect,callback}`, `connect/facebook/page.tsx`, `social/connect-sessions.ts` (encrypted, 15 min, AAD) | - | - | - | - | - |
 | OAuth state / CSRF | COMPLETE | `services/meta/oauth-state.ts` (random 24 B, httpOnly, bound to user id, timingSafeEqual, 10 min), same for Threads | - | - | - | - | - |
-| Scopes | PARTIAL | `graph.ts:19-26` | Missing `publish_video` (FB video). Over-requested: `business_management` (not needed for Page/IG publishing). `pages_read_user_engagement` listed in Meta doc for Page posting is also absent. If `META_CONNECT_CONFIG_ID` is used, the scopes live in the Meta config, so change BOTH | H | P1 | Add `publish_video`; drop `business_management`; update the Login Configuration | edit constant + Meta dashboard, S, external setup |
+| Scopes | PARTIAL | `graph.ts:19-26` | **FIXED (72d9d8f):** `publish_video` added. `business_management` is KEPT on purpose (owner decision: Pages owned by a Business Manager need it); the earlier suggestion to drop it is withdrawn. `pages_read_user_engagement` listed in Meta doc for Page posting is also absent. If `META_CONNECT_CONFIG_ID` is used, the scopes live in the Meta config, so change BOTH | H | P1 | Add `publish_video` (done); keep `business_management`; update the Login Configuration (owner, Meta dashboard) | edit constant + Meta dashboard, S, external setup |
 | Instagram discovery | COMPLETE | `listPages` field `instagram_business_account`, `getInstagramProfile` | Profile fields call is from "prior knowledge" (docs 404 in an earlier session); degrades to nulls | L | P3 | - | - |
 | Threads OAuth | COMPLETE | `threads/threads.ts`, `api/social/threads/*`; state cookie; short -> long-lived exchange | - | - | - | - | - |
 | Token encryption | COMPLETE | `lib/security/secret-box.ts` (AES-256-GCM, versioned, AAD `social-account:<id>`), `crypto.ts` | Key rotation is supported by the format but `crypto.ts` loads only the CURRENT key, so rotating would break decryption of old rows until a re-encrypt script exists | M | P2 | Allow `TOKEN_ENCRYPTION_KEYS_PREV` + a re-encrypt script | S |
@@ -99,7 +101,7 @@ Ground rules from the owner (audited against, not re-litigated): personal, non-c
 | Results validation / transitions | COMPLETE | `results.ts` accepts only `publishing`/`unknown` for caller's own targets; replay ignored | Not transactional across target update + attempt insert + recompute (crash between leaves stale post status; next recompute heals) | L | P3 | wrap in one RPC | M |
 | Duplicate webhook deliveries | COMPLETE | second claim empty; results replay `applied:false` | - | - | - | - | - |
 | Result-callback reliability | BROKEN (gap) | `template/base.ts` reportResultNode, `kit.ts` report: only `onError: continueRegularOutput`; grep `retryOnFail` = none | One transient 5xx/timeout from Vercel loses the result; target becomes `unknown` after 15 min although published; "Retry anyway" can duplicate (FB has no container check) | H | P1 | Set `retryOnFail: true, maxTries: 5, waitBetweenTries: 5000` on both report nodes and all "report failed" nodes; bump TEMPLATE_VERSION to 5 | edit kit.report/base.ts, S |
-| Credentials rotated during in-flight runs | PARTIAL | `reconcile-core.ts` deletes retired credentials right after the PUT | An execution waiting (up to ~5 min) when a token refresh/reconnect happens may fail to resolve its deleted credential and never report | L | P2 | Delete retired credentials only after N minutes (next reconcile) | S |
+| Credentials rotated during in-flight runs | PARTIAL | `reconcile-core.ts` deletes retired credentials right after the PUT | An execution waiting (up to ~5 min) when a token refresh/reconnect happens may fail to resolve its deleted credential and never report | L | P2 | Delete retired credentials only after N minutes (next reconcile). **FIXED (2fc2a7e)**, 15 min default | S |
 | Recovery | COMPLETE | `sweep_stuck_targets` (15 min, called by dispatcher and on posts page load), retry/mark published/cancel | Page-view side effect: the posts list/detail issue a write on load | L | P3 | drop now that cron sweeps | XS |
 | Self-heal / versioning | COMPLETE | `dispatchToN8n` reconciles on stale template, last error, 404 | Reconcile runs inline in the user's request (can be slow) | L | P3 | - | - |
 | Logs / secrets in logs | COMPLETE | `lib/log.ts` + `redact.ts`; Sentry redaction; no `console.*` in `src/` outside the wrapper | n8n execution data (14 days) contains signed media URLs (1 h validity) and captions | L | P3 | accept | - |
@@ -152,7 +154,7 @@ Docs fetched 2026-12-11: IG https://developers.facebook.com/docs/instagram-platf
 |---|---|---|---|
 | Endpoints used | `POST /{page}/feed`, `/photos` (url, caption), `/videos` (file_url, description), multi-photo: `/photos published=false` then `/feed` with `attached_media` | `POST /{ig}/media` (image_url / REELS video_url / carousel children), `GET /{container}?fields=status_code`, `POST /{ig}/media_publish`, `GET /{media}?fields=permalink` | `POST /{id}/threads` (TEXT/IMAGE/VIDEO/CAROUSEL), `GET /{container}?fields=status,error_message`, `POST /{id}/threads_publish`, `GET /{media}?fields=permalink` on `graph.threads.com/v1.0` |
 | Scopes requested | `pages_show_list, pages_read_engagement, pages_manage_posts, business_management, instagram_*` | `instagram_basic, instagram_content_publish` + `pages_read_engagement` (doc-matching) | `threads_basic, threads_content_publish` (doc-matching) |
-| Mismatch vs docs | `publish_video` required for video, missing (P1). `pages_read_user_engagement` listed by doc, missing. `business_management` unnecessary | Matches doc. Page token is correct for Facebook Login | Matches. Dev mode: Testers only, as doc states |
+| Mismatch vs docs | `publish_video` required for video (now added, 72d9d8f). `pages_read_user_engagement` listed by doc, missing. `business_management` kept deliberately (Business-Manager-owned Pages) | Matches doc. Page token is correct for Facebook Login | Matches. Dev mode: Testers only, as doc states |
 | Format / media validation | Photos OR one video, mixing blocked in UI and template (`FB_MIX_MESSAGE`); no video codec/size/processing checks | JPEG only; aspect 4:5..1.91:1 checked; Reel 3 s-15 min, carousel video 3-60 s (rule values from earlier docs, doc page now states no Reel limits); caption 2200, 30 tags; carousel cap 10 (platform 20) | Text 500 (emoji = UTF-8 bytes, matches doc); video <= 300 s (doc), but doc also requires MP4/MOV, H264/HEVC, AAC, <=1920 px, <=1 GB: only duration and 50 MB cap are enforced |
 | Container + polling | none for FB. Video `/videos` returns an id immediately; processing/failure not polled | children polled (10 s x30), parent polled every 10 s up to 290 s (doc: once a minute up to 5 min; faster polling is allowed but not documented) | 30 s first wait (doc), then 10 s polls to 290 s, children polled |
 | Error handling | `neverError` + report; Graph 190 -> needs_reconnect; friendly messages `error.ts` | same; 2207xxx subcode text is from prior knowledge, flagged in code | same; code 4/17/613 -> "250 per 24 h" message |
@@ -170,15 +172,15 @@ Facebook video via `file_url` is async on Meta's side: a 200 with an id does not
 
 | # | Sev | Finding | Evidence | Fix |
 |---|---|---|---|---|
-| T1 | High | Callback results can be lost (no retry on n8n report nodes) | `kit.ts`, `base.ts` | retryOnFail on report nodes, template v5 |
-| T2 | High | Integration suite red: 5 failures (phase2 x2, phase6 x2: `n8n request failed: POST /credentials (TypeError)` against the fake n8n; reconcile x1: expects node `IG container <id>` which template v4 renamed). Cause of the fetch TypeError not determined (env/harness vs code); one is clearly a stale assertion | `tests/integration/{phase2,phase6,reconcile}.test.ts` | investigate, update stale test; ensure CI runs green |
-| T3 | High | No operational alerting / dispatcher heartbeat | `trigger_dispatch()` returns null silently; Sentry off | see E/I |
-| T4 | Medium | Missing FB scope `publish_video` | `graph.ts:19` | add |
-| T5 | Medium | No rate limiting on authenticated upload endpoints or magic-link triggering beyond Supabase defaults; open sign-up | `api/media/upload-url`, `config.jsonc enable_signup` | per-user quota; signup allowlist |
+| T1 | High | **FIXED (dc63f18, template v5)** Callback results can be lost (no retry on n8n report nodes) | `kit.ts`, `base.ts` | retryOnFail on report nodes, template v5 |
+| T2 | High | **FIXED (063560a)** Cause of the fetch TypeError: the test seeds used `template_version: 3`, so `dispatchToN8n` self-healed by reconciling against the fake host `n8n.fake.test` (real DNS lookup, `fetch failed`); seeds now use `TEMPLATE_VERSION`. The reconcile assertion was stale. All 96 integration tests pass. (Original finding:) Integration suite red: 5 failures (phase2 x2, phase6 x2: `n8n request failed: POST /credentials (TypeError)` against the fake n8n; reconcile x1: expects node `IG container <id>` which template v4 renamed). Cause of the fetch TypeError not determined (env/harness vs code); one is clearly a stale assertion | `tests/integration/{phase2,phase6,reconcile}.test.ts` | investigate, update stale test; ensure CI runs green |
+| T3 | High | **FIXED for the dispatcher (b85b888)**; alerting/banners still open. No operational alerting / dispatcher heartbeat | `trigger_dispatch()` returns null silently; Sentry off | see E/I |
+| T4 | Medium | **FIXED (72d9d8f)** Missing FB scope `publish_video` | `graph.ts:19` | add |
+| T5 | Medium | **PARTIALLY FIXED (1768ac2: per-user 2 GB quota + magic-byte check; sign-up allowlist still open)** No rate limiting on authenticated upload endpoints or magic-link triggering beyond Supabase defaults; open sign-up | `api/media/upload-url`, `config.jsonc enable_signup` | per-user quota; signup allowlist |
 | T6 | Medium | Secret-bearing GET cron routes accept GET (`cleanup-media`, `refresh-tokens`) | route files | acceptable (Bearer secret), but prefer POST only except Vercel cron |
-| T7 | Medium | Key rotation unusable (current key only) | `crypto.ts:13-19`, `reconcile.ts` | multi-key keyring env |
+| T7 | Medium | **FIXED (0ac4326)** Key rotation unusable (current key only) | `crypto.ts:13-19`, `reconcile.ts` | multi-key keyring env |
 | T8 | Medium | Reads on page load perform writes (`sweepStuckTargets`) | `posts/page.tsx` | remove; cron sweeps |
-| T9 | Low | `post_media` RLS lacks path-prefix check | migration 02 | add check constraint |
+| T9 | Low | **FIXED (b85b888)** `post_media` RLS lacks path-prefix check | migration 02 | add check constraint |
 | T10 | Low | Index gaps: `publish_attempts(user_id, started_at desc)`, `posts(status, scheduled_at)` for `claim_due_targets`, calendar range scan | migration 01 | add when data grows; irrelevant at personal scale |
 | T11 | Low | N+1 / heavy joins: posts list nests media and targets (one query, fine); `signedMediaForPosts` is batched; history joins 3 levels | pages | none needed |
 | T12 | Low | Posts list thumbnails use signed URLs but original JPEG (<=1440 px, 8 MB cap); no `next/image` (eslint-disabled `<img>`) | `posts/page.tsx` | generate thumbs or accept |
@@ -207,11 +209,11 @@ P0
 - None found.
 
 P1
-1. Add `publish_video` (and drop `business_management`) to `PAGE_SCOPES` and the Meta Login Configuration; reconnect Pages; test a real FB video. Size S. External setup (Meta config) + owner reconnect.
-2. `retryOnFail` on all n8n report nodes (template v5; reconcile auto-upgrades). Size S.
-3. Fix the 5 failing integration tests (stale IG node-name assertion; fetch TypeError in phase2/phase6) and confirm CI is green. Size S-M.
+1. **FIXED in code (72d9d8f)**: `publish_video` added to `PAGE_SCOPES` (`business_management` kept, owner decision). STILL OWNER ACTION: add `publish_video` to the Meta Login Configuration if `META_CONNECT_CONFIG_ID` is used, reconnect Pages, test a real FB video.
+2. **FIXED (dc63f18)**: `retryOnFail` (5 tries, 5 s) on all report nodes, template v5; results endpoint verified/made idempotent; reconcile auto-upgrades on next dispatch.
+3. **FIXED (063560a)**: see T2. CI (`ci.yml` rls job) already runs `test:rls` and `test:integration`.
 4. Failure/expiry visibility: dashboard banner (failed, unknown, needs_reconnect, expiring) then email. Size S (banner) / M (email, uses existing Gmail SMTP). Owner decision on channel.
-5. Dispatcher heartbeat + alert (last successful cycle; warn if stale while due posts exist). Size S-M.
+5. **FIXED (b85b888)**: `system_heartbeats`, `getSchedulerHealth()`, Activity page row + stale Notice, `trigger_dispatch()` records the missing-Vault reason. (Email/banner alerting remains item 4.)
 6. Run the production verifications still pending per PROGRESS: multi-image/video template v4 (FB, IG, Threads), retry-time container check, first cleanup run, migration 20261217 applied. Size S, owner action.
 
 P2
@@ -224,10 +226,10 @@ P2
 13. Auto-retry (once, delayed) for rate-limit failures. M.
 14. Account deletion (including n8n workflow/credentials cleanup). M. Owner decision.
 15. Restrict sign-up (allowlist). S. Owner decision.
-16. Key-rotation keyring + re-encrypt script. S.
-17. Delay deletion of retired n8n credentials. S.
-18. Magic-byte check and per-user upload quota. S.
-19. `post_media.storage_path` prefix constraint. S.
+16. **FIXED (0ac4326)**.
+17. **FIXED (2fc2a7e)**.
+18. **FIXED (1768ac2)**.
+19. **FIXED (b85b888)**.
 20. Reel/Threads video technical validation hints (aspect, codec) and FB video status polling. M.
 21. Media library (reuse). M-L; schema change.
 22. CI: `pnpm audit`, Renovate. S.
@@ -236,7 +238,7 @@ P3
 23. Engagement analytics via Meta insights (`instagram_manage_insights`, `threads_manage_insights`, `read_insights`). L; owner decision + reconnect; external Meta config.
 24. Week/day calendar, drag-to-reschedule. M.
 25. Draft autosave. M.
-26. Drop dead `posts.hashtags`; remove page-load sweeper; make `authenticateCallback` throw on DB error; transactional results RPC. S each.
+26. Drop dead `posts.hashtags`; remove page-load sweeper; make `authenticateCallback` throw on DB error (**FIXED dc63f18**); transactional results RPC. S each.
 27. Revoke Meta grant on disconnect; Page `tasks` warning. S.
 28. AI assistant. L, owner decision.
 29. Teams/workspaces/approvals. Requires owner decision (architecture); NOT recommended for the stated scope.
@@ -265,7 +267,7 @@ Unverifiable from here: that the Auth hook and Vault secrets are active on hoste
 ## Surprises
 
 - `posts.hashtags` is a granted, typed column that nothing reads or writes.
-- `business_management` is requested but unnecessary, while the one scope video needs (`publish_video`) is missing.
+- `publish_video`, the one scope video needs, was missing (now added). `business_management` stays: the owner needs it for Business-Manager-owned Pages.
 - Magic link + `enable_signup: true` makes registration open to any email, even though publishing is gated by Tester status.
 - The integration suite fails locally and one failure is a stale assertion from template v4, yet PROGRESS reports all checks green.
 - Local `supabase/config.jsonc` does not configure the password-rejecting hook that prod relies on (proxy covers it).
