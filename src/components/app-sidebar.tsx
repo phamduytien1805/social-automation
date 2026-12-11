@@ -43,7 +43,7 @@ function isActive(pathname: string, item: NavItem) {
   return pathname === item.href || pathname.startsWith(`${item.href}/`);
 }
 
-export function AppSidebar({ email, name }: { email: string; name: string }) {
+export function AppSidebar({ email, name, badges = {} }: { email: string; name: string; badges?: Record<string, number> }) {
   const pathname = usePathname();
   const { setTheme } = useTheme();
   const { setOpenMobile } = useSidebar();
@@ -73,6 +73,12 @@ export function AppSidebar({ email, name }: { email: string; name: string }) {
                         <Link href={item.href} aria-current={active ? "page" : undefined} onClick={() => setOpenMobile(false)}>
                           <item.icon className="size-4" />
                           <span>{item.label}</span>
+                          {(badges[item.href] ?? 0) > 0 && (
+                            <span className="ml-auto min-w-5 border border-foreground px-1 text-center text-[11px] leading-4 font-semibold tabular-nums">
+                              {badges[item.href]}
+                              <span className="sr-only"> need attention</span>
+                            </span>
+                          )}
                         </Link>
                       </SidebarMenuButton>
                     </SidebarMenuItem>

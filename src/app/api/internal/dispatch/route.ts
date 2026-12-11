@@ -4,6 +4,7 @@ import { isCronAuthorized } from "@/services/publishing/cron-auth";
 import { runDispatchCycle } from "@/services/publishing/dispatch-due";
 import { log } from "@/lib/log";
 import { redactString } from "@/lib/redact";
+import { processNotifications } from "@/services/notifications/process.server";
 import { recordDispatcherHeartbeat } from "@/services/publishing/scheduler-health";
 
 export const dynamic = "force-dynamic";
@@ -19,6 +20,7 @@ export async function POST(request: Request) {
   try {
     const summary = await runDispatchCycle();
     await recordDispatcherHeartbeat(true); // a cycle that ran to completion; individual dispatch failures are in the summary
+    await processNotifications(); // alert e-mail digests for targets/accounts that just failed (never throws)
     return NextResponse.json({ ok: true, ...summary });
   } catch (e) {
     log.error("[dispatch] failed:", e instanceof Error ? e.message : "unknown");
