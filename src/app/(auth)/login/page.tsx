@@ -1,6 +1,7 @@
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
-import { Separator } from "@/components/ui/separator";
+import { Notice } from "@/components/notice";
+import { PlatformIcon } from "@/components/platform-icon";
+import { Wordmark } from "@/components/wordmark";
 import { signInWithFacebook } from "./actions";
 import { MagicLinkForm } from "./magic-link-form";
 
@@ -13,30 +14,29 @@ const ERRORS: Record<string, string> = {
 export default async function LoginPage({ searchParams }: { searchParams: Promise<{ error?: string }> }) {
   const { error } = await searchParams;
   return (
-    <main className="flex min-h-screen items-center justify-center p-6">
-      <Card className="w-full max-w-sm">
-        <CardHeader>
-          <CardTitle>Sign in</CardTitle>
-          <CardDescription>New here? Signing in creates your account automatically.</CardDescription>
-        </CardHeader>
-        <CardContent className="grid gap-4">
-          {error && (
-            <p role="alert" className="rounded-md bg-destructive/10 p-2 text-sm text-destructive">
-              {ERRORS[error] ?? "Sign-in failed."}
-            </p>
-          )}
+    <main className="mx-auto grid min-h-screen w-full max-w-[1200px] grid-cols-1 content-center gap-12 px-4 py-12 md:grid-cols-12 md:gap-x-6 md:px-8">
+      <div className="space-y-6 md:col-span-6 md:pr-12">
+        <Wordmark />
+        <h1 className="type-page text-balance md:text-5xl md:leading-[1.05]">Publish once. Reach every channel.</h1>
+        <p className="max-w-md text-base text-muted-foreground">Compose, schedule and track posts to Facebook Pages, Instagram and Threads from one place.</p>
+      </div>
+      <div className="md:col-span-5 md:col-start-8">
+        <div className="space-y-6 border-t-2 border-foreground pt-6">
+          <div className="space-y-1">
+            <p className="type-eyebrow">Sign in</p>
+            <p className="text-sm text-muted-foreground">New here? Signing in creates your account automatically.</p>
+          </div>
+          {error && <Notice tone="error">{ERRORS[error] ?? "Sign-in failed."}</Notice>}
           <form action={signInWithFacebook}>
-            <Button type="submit" className="w-full">Continue with Facebook</Button>
+            <Button type="submit" className="w-full"><PlatformIcon platform="facebook" /> Continue with Facebook</Button>
           </form>
-          <div className="flex items-center gap-3 text-xs text-muted-foreground">
-            <Separator className="flex-1" /> or <Separator className="flex-1" />
+          <div className="flex items-center gap-3 text-xs text-muted-foreground" role="separator" aria-label="or">
+            <span className="h-px flex-1 bg-border" /> OR <span className="h-px flex-1 bg-border" />
           </div>
           <MagicLinkForm />
-        </CardContent>
-        <CardFooter className="text-xs text-muted-foreground">
-          Facebook login is identity only; it does not connect your Pages.
-        </CardFooter>
-      </Card>
+          <p className="type-meta">Facebook login is identity only; it does not connect your Pages.</p>
+        </div>
+      </div>
     </main>
   );
 }

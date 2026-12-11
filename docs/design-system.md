@@ -1,0 +1,90 @@
+# Design system (Swiss Minimalism x modern SaaS)
+
+Source of truth for UI. Tokens live in `src/app/globals.css`; components in `src/components/` and `src/components/ui/`.
+
+## Principles
+White surfaces, black type, grey secondary surfaces, 1px borders. No gradients, no decorative shadows, no glass, radius 4-6px. Hierarchy comes from whitespace and typography. Prefer tables and ruled lists over cards. Motion is 150ms colour/opacity transitions only, and `prefers-reduced-motion` zeroes all animation globally.
+
+## Tokens (light / dark)
+| Token | Light | Dark | Tailwind |
+|---|---|---|---|
+| background / surface | #FFFFFF | #0C0C0C | `bg-background`, `bg-surface` |
+| surface-2 (secondary surface) | #F4F4F4 | #181818 | `bg-surface-2` |
+| foreground (primary text) | #111111 | #F2F2F2 | `text-foreground` |
+| muted-foreground (secondary text) | #666666 | #A3A3A3 | `text-muted-foreground` |
+| border | #E5E5E5 | #2A2A2A | `border-border` |
+| input (control border) | #CFCFCF | #3A3A3A | `border-input` |
+| primary (neutral buttons) | #111111 | #F2F2F2 | `bg-primary` |
+| brand (red accent) | #E30613 | #FF3B47 | `bg-brand`, `text-brand` |
+| success | #1A7F37 | #3FB950 | `text-success` |
+| warning | #B26B00 | #D9953A | `text-warning` |
+| danger / destructive | #E30613 | #FF5C64 | `text-danger`, `text-destructive` |
+| ring (focus) | #111111 | #F2F2F2 | `ring-ring` |
+
+`--radius` is 6px; `rounded-sm/md/lg` = 2/4/6px and every larger step is capped at 6px. Spacing is Tailwind's 4px scale.
+
+Contrast notes: red on white is ~4.9:1 (AA). `warning` #B26B00 is ~4.2:1 so it is used for icon markers and borders only, never as small body text; labels stay `text-foreground`.
+
+### Where red (#E30613) is allowed
+1. The single primary call to action per page: `<Button variant="accent">` (New post, Publish now).
+2. Active nav indicator (2px left bar) and active filter tab underline.
+3. Destructive actions/errors (`danger`/`destructive`, `Notice tone="error"`, failed status).
+4. The 10px square in the wordmark.
+Everything else (primary buttons, links, focus rings, headings) is black. Never use red as a large fill or background.
+
+## Type scale (utilities in globals.css)
+| Class | Size / weight | Use |
+|---|---|---|
+| `type-page` | 30px / 600, -0.02em | page title (PageHeader), stat figures |
+| `type-section` | 20px / 600 | section heading (Section) |
+| `type-body-lg` | 16px / 400 | long-form body |
+| `type-body` | 14px / 400 | default body (set on `body`) |
+| `type-label` | 13px / 500 | form labels, row labels |
+| `type-meta` | 12px / 400 muted | timestamps, hints, IDs |
+| `type-eyebrow` | 11px / 600, uppercase, 0.08em, muted | section eyebrows, table column heads, nav group labels |
+| `tabular` | tabular-nums | any figure or time |
+
+## Layout
+Sidebar 240px (`SIDEBAR_WIDTH` = 15rem; sheet on mobile). Content: `max-w-[1200px]`, 32px padding desktop / 16px mobile, set in `dashboard/layout.tsx`. 12-col grid: `<Grid>` + `<Col span={n}>` (`src/components/grid.tsx`; 4 cols and full-width below md, 24px gutters). Inputs and buttons are 40px high (`sm` = 32px for dense table actions).
+
+## Component inventory
+- `ui/button` variants: `default` (black), `accent` (red CTA), `outline`, `secondary`, `ghost`, `destructive` (outlined red), `link`. Sizes: `default` 40, `sm` 32, `xs` 24, `lg` 44, `icon*`.
+- `ui/input`, `ui/textarea`, `ui/select` (native, 40px), `ui/label`, `ui/badge` (generic label; not for status), `ui/card` (flat bordered; use sparingly), `ui/table`, dialogs/sheet/dropdown/sidebar (shadcn, de-shadowed).
+- `PageHeader` `{ eyebrow?, title, description?, actions? }` top of every page. Actions render right on desktop.
+- `Section` `{ eyebrow?, title?, description?, actions?, id? }` titled block, 20px heading.
+- `StatusBadge` `{ status: string }` icon + text for every state (below).
+- `PlatformIcon` `{ platform, className?, title? }` and `PlatformLabel` `{ platform }` (icon + name). `PLATFORM_NAME` map. Monochrome simple-icons glyphs; decorative unless `title` is given.
+- `EmptyState` `{ icon?, title, description?, action?, className? }`.
+- `StatRow` `{ stats: { label, value, hint? }[] }` one bordered metrics strip.
+- `Notice` `{ tone: "error"|"success"|"info" }` inline feedback with icon and role alert/status.
+- `LinkTabs` `{ items: {href,label,active}[], label }` URL-driven filter tabs (red underline on active).
+- `Grid` / `Col`, `Wordmark`, `ConfirmForm`, `LocalTime`.
+
+### Status badge mapping
+| Status | Label | Icon | Tone |
+|---|---|---|---|
+| draft, pending | Draft / Pending | dashed circle | neutral |
+| scheduled | Scheduled | clock | neutral |
+| queued | Queued | dot-in-circle | warning |
+| processing (post), publishing (target) | Publishing | spinner | warning |
+| published | Published | check circle | success |
+| partially_published | Partially published | half-filled circle | warning |
+| failed | Failed | x circle | danger (red border + text) |
+| unknown (target) | Unknown | question circle | danger |
+| cancelled | Cancelled | ban | neutral |
+| success / in_progress (attempt outcome) | Succeeded / In progress | check / spinner | success / warning |
+| active / needs_reconnect / disconnected (account) | Connected / Needs reconnect / Disconnected | check / x / ban | success / danger / neutral |
+| ready / setting_up (publishing setup) | Ready / Setting up | check / spinner | success / warning |
+Unknown strings fall back to a neutral badge with the raw text. State is never conveyed by colour alone.
+
+## Usage rules
+- Table vs list: tabular data with 3+ attributes per record (posts, targets, accounts, attempts) uses `ui/table` (wrap rows in `Table`; hide secondary columns with `hidden md:table-cell`; wide tables set `min-w-[...]` and scroll). Short single-line records (upcoming queue, checkbox pickers) use `divide-y divide-border border-y` lists. Avoid cards; if used, they are flat bordered rectangles.
+- One red CTA per page. Other actions are black (`default`) or `outline`.
+- Every page starts with `PageHeader`; content blocks are `Section`s; page body spacing is `space-y-8`/`space-y-10`.
+- Loading/empty/error: empty = `EmptyState`; errors and success banners = `Notice`; pending buttons show text like "Saving…" and are disabled.
+- Focus: global `:focus-visible` 2px outline; form controls and buttons use a 2px ring with offset. Do not remove outlines.
+- Clickables get `cursor-pointer` (global base rule covers buttons, links, summaries, labels, checkboxes).
+- Dark mode: toggle in the user menu; use semantic tokens only (never raw hex in components).
+
+## Composer preview slot (step 2)
+`src/app/dashboard/posts/composer-preview.tsx` exports `ComposerPreview` (props `ComposerPreviewProps`: `caption`, `overrides`, `platforms`, `accounts`, `imageUrl`, `scheduledAtIso`). `composer.tsx` renders it in a sticky right column (`md:col-span-5`, inside the `<form>`, so previews must not contain submit buttons). It currently shows the effective caption per selected platform; replace its body with real per-platform previews.

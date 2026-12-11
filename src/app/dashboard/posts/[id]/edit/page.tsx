@@ -1,5 +1,5 @@
 import { notFound, redirect } from "next/navigation";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { PageHeader } from "@/components/page-header";
 import { canModifyScheduled, isEditablePost, type TargetStatus } from "@/lib/posts/logic";
 import type { Overrides, Platform } from "@/lib/validation/composer";
 import { createClient } from "@/lib/supabase/server";
@@ -34,17 +34,13 @@ export default async function Page({ params, searchParams }: { params: Promise<{
   }
 
   return (
-    <div className="max-w-2xl space-y-4">
-      <h1 className="text-2xl font-semibold">{post.status === "scheduled" ? "Edit scheduled post" : "Edit draft"}</h1>
-      <Card>
-        <CardHeader>
-          <CardTitle>Compose</CardTitle>
-          <CardDescription>Changes are saved when you press Save as draft, Schedule or Publish now.</CardDescription>
-        </CardHeader>
-        <CardContent>
-          <Composer accounts={accounts} initialError={sp.error} initial={{ postId: post.id, version: post.version, caption: post.caption, overrides, accountIds: live.map((t) => t.social_account_id), media, scheduledAt: post.status === "scheduled" ? post.scheduled_at : null }} />
-        </CardContent>
-      </Card>
+    <div className="space-y-8">
+      <PageHeader
+        eyebrow="Content"
+        title={post.status === "scheduled" ? "Edit scheduled post" : "Edit draft"}
+        description="Changes are saved when you press Save as draft, Schedule or Publish now."
+      />
+      <Composer accounts={accounts} initialError={sp.error} initial={{ postId: post.id, version: post.version, caption: post.caption, overrides, accountIds: live.map((t) => t.social_account_id), media, scheduledAt: post.status === "scheduled" ? post.scheduled_at : null }} />
     </div>
   );
 }

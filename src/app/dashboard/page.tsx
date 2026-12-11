@@ -1,4 +1,15 @@
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import Link from "next/link";
+import { CalendarClock, History, Plus } from "lucide-react";
+import { EmptyState } from "@/components/empty-state";
+import { Col, Grid } from "@/components/grid";
+import { LocalTime } from "@/components/local-time";
+import { PageHeader } from "@/components/page-header";
+import { Section } from "@/components/section";
+import { StatRow } from "@/components/stat-row";
+import { StatusBadge } from "@/components/status-badge";
+import { Button } from "@/components/ui/button";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { redactString } from "@/lib/redact";
 import { createClient } from "@/lib/supabase/server";
 
 export default async function DashboardPage() {
@@ -18,51 +29,71 @@ export default async function DashboardPage() {
       .order("started_at", { ascending: false }).limit(5),
   ]);
 
-  const cards = [
-    ["Total posts", count(total)],
-    ["Published", count(published)],
-    ["Scheduled", count(scheduled)],
-    ["Failed", count(failed)],
-    ["Connected accounts", count(accounts)],
-  ] as const;
-
   return (
-    <div className="space-y-8">
-      <h1 className="text-2xl font-semibold">Dashboard</h1>
-      <div className="grid grid-cols-2 gap-4 md:grid-cols-5">
-        {cards.map(([label, n]) => (
-          <Card key={label}>
-            <CardHeader><CardDescription>{label}</CardDescription></CardHeader>
-            <CardContent className="text-3xl font-semibold">{n}</CardContent>
-          </Card>
-        ))}
-      </div>
-      <div className="grid gap-4 md:grid-cols-2">
-        <Card>
-          <CardHeader><CardTitle>Upcoming scheduled posts</CardTitle></CardHeader>
-          <CardContent>
+    <div className="space-y-10">
+      <PageHeader
+        eyebrow="Overview"
+        title="Dashboard"
+        description="Publishing status across your connected accounts."
+        actions={<Button asChild variant="accent"><Link href="/dashboard/posts/new"><Plus /> New post</Link></Button>}
+      />
+
+      <StatRow
+        stats={[
+          { label: "Total posts", value: count(total) },
+          { label: "Published", value: count(published) },
+          { label: "Scheduled", value: count(scheduled) },
+          { label: "Failed", value: count(failed), hint: count(failed) > 0 ? "Needs attention" : undefined },
+          { label: "Connected accounts", value: count(accounts) },
+        ]}
+      />
+
+      <Grid>
+        <Col span={5}>
+          <Section eyebrow="Queue" title="Upcoming scheduled" actions={<Button asChild variant="ghost" size="sm"><Link href="/dashboard/posts?status=scheduled">View all</Link></Button>}>
             {upcoming.data?.length ? (
-              <ul className="space-y-1 text-sm">
+              <ul className="divide-y divide-border border-y border-border">
                 {upcoming.data.map((p) => (
-                  <li key={p.id}>{p.title || "Untitled"} - {p.scheduled_at ? new Date(p.scheduled_at).toLocaleString() : "unscheduled"}</li>
+                  <li key={p.id}>
+                    <Link href={`/dashboard/posts/${p.id}`} className="flex items-baseline justify-between gap-4 py-3 transition-colors duration-150 hover:bg-surface-2/60">
+                      <span className="truncate text-sm font-medium">{p.title || "Untitled"}</span>
+                      <span className="type-meta tabular shrink-0">{p.scheduled_at ? <LocalTime iso={p.scheduled_at} /> : "Unscheduled"}</span>
+                    </Link>
+                  </li>
                 ))}
               </ul>
-            ) : <p className="text-sm text-muted-foreground">Nothing scheduled.</p>}
-          </CardContent>
-        </Card>
-        <Card>
-          <CardHeader><CardTitle>Recent publishing activity</CardTitle></CardHeader>
-          <CardContent>
+            ) : (
+              <EmptyState icon={CalendarClock} title="Nothing scheduled" description="Scheduled posts will appear here in the order they publish." />
+            )}
+          </Section>
+        </Col>
+        <Col span={7}>
+          <Section eyebrow="Log" title="Recent publishing attempts">
             {recent.data?.length ? (
-              <ul className="space-y-1 text-sm">
-                {recent.data.map((a) => (
-                  <li key={a.id}>{new Date(a.started_at).toLocaleString()} - {a.outcome ?? "in progress"}{a.error ? `: ${a.error}` : ""}</li>
-                ))}
-              </ul>
-            ) : <p className="text-sm text-muted-foreground">No activity yet.</p>}
-          </CardContent>
-        </Card>
-      </div>
+              <Table>
+                <TableHeader>
+                  <TableRow className="hover:bg-transparent">
+                    <TableHead>When</TableHead>
+                    <TableHead>Outcome</TableHead>
+                    <TableHead>Detail</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {recent.data.map((a) => (
+                    <TableRow key={a.id}>
+                      <TableCell className="tabular whitespace-nowrap text-[13px]"><LocalTime iso={a.started_at} /></TableCell>
+                      <TableCell><StatusBadge status={a.outcome ?? "in_progress"} /></TableCell>
+                      <TableCell className="max-w-0 truncate text-[13px] text-muted-foreground">{a.error ? redactString(a.error) : "-"}</TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            ) : (
+              <EmptyState icon={History} title="No activity yet" description="Publishing attempts are logged here as posts go out." />
+            )}
+          </Section>
+        </Col>
+      </Grid>
     </div>
   );
 }

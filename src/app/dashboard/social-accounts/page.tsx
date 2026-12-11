@@ -1,16 +1,27 @@
-import { redactString } from "@/lib/redact";
-import { AtSign, Camera, ThumbsUp } from "lucide-react";
-
-const Facebook = ThumbsUp;
-import { Badge } from "@/components/ui/badge";
+import { Plug } from "lucide-react";
+import { EmptyState } from "@/components/empty-state";
+import { Notice } from "@/components/notice";
+import { PageHeader } from "@/components/page-header";
+import { PlatformIcon, PlatformLabel } from "@/components/platform-icon";
+import { Section } from "@/components/section";
+import { StatusBadge } from "@/components/status-badge";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { redactString } from "@/lib/redact";
 import { createClient } from "@/lib/supabase/server";
 import { getSetupState } from "@/services/n8n/status";
 import { disconnectAccountAction, retrySetupAction } from "./actions";
 
-const icons = { facebook: Facebook, instagram: Camera, threads: AtSign } as const;
-const statusVariant = { active: "default", needs_reconnect: "destructive", disconnected: "secondary" } as const;
+const connectButtons = (
+  <>
+    <form action="/api/social/facebook/connect" method="post">
+      <Button type="submit"><PlatformIcon platform="facebook" /> Connect Facebook Pages</Button>
+    </form>
+    <form action="/api/social/threads/connect" method="post">
+      <Button type="submit" variant="outline"><PlatformIcon platform="threads" /> Connect Threads</Button>
+    </form>
+  </>
+);
 
 export default async function Page({ searchParams }: { searchParams: Promise<{ error?: string; notice?: string }> }) {
   const sp = await searchParams;
@@ -24,79 +35,93 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ e
   const setup = user && hasActive ? await getSetupState(user.id) : null;
 
   return (
-    <div className="space-y-4">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <h1 className="text-2xl font-semibold">Social Accounts</h1>
-        <form action="/api/social/facebook/connect" method="post">
-          <Button type="submit"><Facebook /> Connect Facebook Pages</Button>
-        </form>
-        <form action="/api/social/threads/connect" method="post">
-          <Button type="submit" variant="outline"><AtSign /> Connect Threads</Button>
-        </form>
-      </div>
-      {sp.error && <p role="alert" className="text-sm text-destructive">{sp.error}</p>}
-      {sp.notice && <p className="text-sm text-muted-foreground">{sp.notice}</p>}
+    <div className="space-y-8">
+      <PageHeader
+        eyebrow="Channels"
+        title="Accounts"
+        description="Facebook Pages, Instagram and Threads accounts that posts can be published to."
+        actions={connectButtons}
+      />
+      {sp.error && <Notice tone="error">{sp.error}</Notice>}
+      {sp.notice && <Notice tone="success">{sp.notice}</Notice>}
+
       {setup && (
-        <Card>
-          <CardContent className="flex items-center justify-between gap-3 py-4">
-            <div className="space-y-1 text-sm">
-              <div className="flex items-center gap-2 font-medium">
-                Publishing setup:
-                {setup.state === "ready" && <Badge>Ready</Badge>}
-                {setup.state === "setting_up" && <Badge variant="secondary">Setting up</Badge>}
-                {setup.state === "failed" && <Badge variant="destructive">Failed</Badge>}
-              </div>
-              {setup.state === "failed" && (
-                <p className="text-muted-foreground">Publishing setup failed, retrying automatically. {setup.error}</p>
-              )}
+        <Section eyebrow="Infrastructure" title="Publishing setup">
+          <div className="flex flex-wrap items-center justify-between gap-3 border-y border-border py-4">
+            <div className="space-y-1.5 text-sm">
+              <StatusBadge status={setup.state === "failed" ? "failed" : setup.state} />
+              {setup.state === "failed" && <p className="text-muted-foreground">Publishing setup failed, retrying automatically. {setup.error}</p>}
               {setup.state === "setting_up" && <p className="text-muted-foreground">Your publishing workflow is being prepared. Use Retry if this does not finish.</p>}
+              {setup.state === "ready" && <p className="text-muted-foreground">Your publishing workflow is ready.</p>}
             </div>
             {setup.state !== "ready" && (
               <form action={retrySetupAction}>
                 <Button type="submit" variant="outline" size="sm">Retry setup</Button>
               </form>
             )}
-          </CardContent>
-        </Card>
+          </div>
+        </Section>
       )}
-      {!accounts?.length && (
-        <Card><CardHeader><CardTitle>No accounts yet</CardTitle><CardDescription>Connect a Facebook Page (and its Instagram account) to start publishing.</CardDescription></CardHeader></Card>
-      )}
-      <div className="grid gap-4 md:grid-cols-2">
-        {accounts?.map((a) => {
-          const Icon = icons[a.platform as keyof typeof icons] ?? Facebook;
-          return (
-            <Card key={a.id}>
-              <CardHeader>
-                <CardTitle className="flex items-center gap-2"><Icon className="size-5" /> {a.display_name ?? a.platform_account_id}</CardTitle>
-                <CardDescription>
-                  {a.platform} · ID {a.platform_account_id} · connected {new Date(a.created_at).toLocaleDateString("en-US")}
-                  {a.platform === "threads" && a.token_expires_at && a.status === "active" && <> · token expires {new Date(a.token_expires_at).toLocaleDateString("en-US")} (refreshed automatically)</>}
-                </CardDescription>
-                {typeof (a.metadata as Record<string, unknown> | null)?.status_message === "string" && a.status !== "active" && (
-                  <p className="text-sm text-destructive">{redactString(String((a.metadata as Record<string, unknown>).status_message))}</p>
-                )}
-              </CardHeader>
-              <CardContent className="flex items-center justify-between gap-2">
-                <Badge variant={statusVariant[a.status as keyof typeof statusVariant] ?? "secondary"}>{a.status.replace("_", " ")}</Badge>
-                <div className="flex gap-2">
-                  {(a.platform === "facebook" || a.platform === "instagram" || a.platform === "threads") && (
-                    <form action={a.platform === "threads" ? "/api/social/threads/connect" : "/api/social/facebook/connect"} method="post">
-                      <Button type="submit" variant="outline" size="sm">Reconnect</Button>
-                    </form>
-                  )}
-                  {a.status !== "disconnected" && (
-                    <form action={disconnectAccountAction}>
-                      <input type="hidden" name="account_id" value={a.id} />
-                      <Button type="submit" variant="outline" size="sm">Disconnect</Button>
-                    </form>
-                  )}
-                </div>
-              </CardContent>
-            </Card>
-          );
-        })}
-      </div>
+
+      <Section eyebrow="Connections" title="Connected accounts">
+        {!accounts?.length ? (
+          <EmptyState
+            icon={Plug}
+            title="No accounts yet"
+            description="Connect a Facebook Page (and its Instagram account) or a Threads profile to start publishing."
+            action={<div className="flex flex-wrap gap-2">{connectButtons}</div>}
+          />
+        ) : (
+          <Table className="min-w-[720px]">
+            <caption className="sr-only">Connected social accounts</caption>
+            <TableHeader>
+              <TableRow className="hover:bg-transparent">
+                <TableHead>Account</TableHead>
+                <TableHead>Status</TableHead>
+                <TableHead>Details</TableHead>
+                <TableHead className="text-right"><span className="sr-only">Actions</span></TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {accounts.map((a) => {
+                const message = (a.metadata as Record<string, unknown> | null)?.status_message;
+                return (
+                  <TableRow key={a.id}>
+                    <TableCell className="space-y-1">
+                      <PlatformLabel platform={a.platform} className="font-medium" />
+                      <p className="text-sm">{a.display_name ?? a.platform_account_id}</p>
+                    </TableCell>
+                    <TableCell><StatusBadge status={a.status} /></TableCell>
+                    <TableCell className="space-y-1 text-[13px]">
+                      <p className="type-meta">ID {a.platform_account_id}</p>
+                      <p className="type-meta">Connected {new Date(a.created_at).toLocaleDateString("en-US")}</p>
+                      {a.platform === "threads" && a.token_expires_at && a.status === "active" && (
+                        <p className="type-meta">Token expires {new Date(a.token_expires_at).toLocaleDateString("en-US")} (refreshed automatically)</p>
+                      )}
+                      {typeof message === "string" && a.status !== "active" && <p className="text-danger">{redactString(message)}</p>}
+                    </TableCell>
+                    <TableCell>
+                      <div className="flex justify-end gap-2">
+                        {(a.platform === "facebook" || a.platform === "instagram" || a.platform === "threads") && (
+                          <form action={a.platform === "threads" ? "/api/social/threads/connect" : "/api/social/facebook/connect"} method="post">
+                            <Button type="submit" variant={a.status === "needs_reconnect" ? "default" : "outline"} size="sm">Reconnect</Button>
+                          </form>
+                        )}
+                        {a.status !== "disconnected" && (
+                          <form action={disconnectAccountAction}>
+                            <input type="hidden" name="account_id" value={a.id} />
+                            <Button type="submit" variant="outline" size="sm">Disconnect</Button>
+                          </form>
+                        )}
+                      </div>
+                    </TableCell>
+                  </TableRow>
+                );
+              })}
+            </TableBody>
+          </Table>
+        )}
+      </Section>
     </div>
   );
 }

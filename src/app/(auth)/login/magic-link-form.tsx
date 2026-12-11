@@ -16,13 +16,13 @@ export function MagicLinkForm() {
   }, [state]);
 
   return (
-    <form action={action} className="grid gap-3">
-      <div className="grid gap-2">
+    <form action={action} className="grid gap-4">
+      <div className="grid gap-1.5">
         <Label htmlFor="email">Email</Label>
         <Input id="email" name="email" type="email" required autoComplete="email" placeholder="you@example.com" />
       </div>
       <Button type="submit" variant="outline" disabled={pending}>
-        {pending ? "Sending..." : "Email me a sign-in link"}
+        {pending ? "Sending…" : "Email me a sign-in link"}
       </Button>
     </form>
   );
