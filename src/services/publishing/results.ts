@@ -9,7 +9,7 @@ export interface ResultOutcome {
   applied: boolean;
 }
 
-/** Apply per-target results. Only the caller's own targets that are `publishing` are touched. */
+/** Apply per-target results. Only the caller's own targets that are `publishing` (or swept to `unknown`) are touched. */
 export async function applyResults(userId: string, body: ResultsBody): Promise<ResultOutcome[]> {
   const db = createAdminClient();
   const outcomes: ResultOutcome[] = [];
@@ -34,7 +34,8 @@ export async function applyResults(userId: string, body: ResultsBody): Promise<R
       })
       .eq("id", r.target_id)
       .eq("user_id", userId)
-      .eq("status", "publishing")
+      // `unknown` is accepted too: a late real result from n8n (after the interim sweeper gave up) beats a guess.
+      .in("status", ["publishing", "unknown"])
       .select("id, post_id, social_account_id, claimed_at")
       .maybeSingle();
     if (tErr) throw adminError("update post target", tErr);

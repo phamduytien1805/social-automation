@@ -19,7 +19,7 @@
 | 3. Provisioning (reconcile) | done (verified in production 2026-12-11) |
 | 4a. Media upload + Instagram (+ FB photo posts) | done, pending e2e on production |
 | 4b. Threads | done (verified in production 2026-12-11) |
-| 5. Composer + media + Publish Now | not started |
+| 5. Composer + post history + per-target retry | done, pending e2e on production |
 | 6. Scheduling | not started |
 | 7. Hardening | not started |
 
@@ -36,6 +36,7 @@ Mark each [x] when the user confirms. Phase 2 starts when all are done.
 - Record here (non-secret): Vercel domain = https://social.brewthings.dev, n8n domain = n8n.brewthings.dev, Threads separate app = no (same app as Page+IG)
 
 ## Log
+- 2026-12-14: **Phase 5 implemented** (composer with drafts + per-platform overrides + optimistic locking, post history with filters, post detail with per-target retry / mark-published / retry-anyway / cancel, delete post, interim stuck-target sweeper). New migration `20261214000001_phase5_composer.sql`. All local checks pass (see the Phase 5 section); pending the user's push, CI migration and a real browser pass on production.
 - 2026-12-11: **Phase 4b verified in production by the user**: Threads connect + publish work end to end ("works as expected"). Gotcha hit on the way: Meta error 1349168 "URL Blocked: redirect URI is not whitelisted" = the Threads use case's Redirect Callback URL was not saved (must be typed then Enter to become a chip, then Save; must exactly equal `APP_BASE_URL` + `/api/social/threads/callback`, https only, so Threads connect cannot be tested on http://127.0.0.1). Still unverified: first Vercel Cron refresh run (only refreshes tokens within 7 days of expiry, so first real refresh is ~53 days after connect), uninstall/delete callbacks from Meta. Next: Phase 5 (composer: drafts, edit, history, retry failed targets) on the user's go-ahead.
 - 2026-12-11: **Phase 4b (Threads) implemented** (connect, token refresh cron, template v3, composer, uninstall/delete callbacks). All local checks + live n8n verification pass; see the Phase 4b section. Pending the user's Meta settings, env vars, push and a real publish.
 - 2026-12-11: **Phase 4a verified in production by the user**: image upload + Instagram publish (container → status poll → media_publish → permalink) and Facebook photo posts work end to end via the auto-upgraded workflow (template v2). Phase 4b (Threads) started next.
@@ -351,3 +352,50 @@ Existing integration tests that seed `template_version: 2` were bumped to 3 (oth
 4. App > Social Accounts > **Connect Threads** > approve. Expect "Connected @you. Publishing is ready." and a token expiry date about 60 days out. Your workflow upgrades to template v3 on connect.
 5. Posts > New post: Threads only with text, then Threads with an image, each > Publish now; refresh after about 45 s: `published` with a View link. Then tick Facebook + Instagram + Threads with an image at once.
 6. Optional: trigger the cron by hand: `curl -X POST -H "Authorization: Bearer $CRON_SECRET" https://social.brewthings.dev/api/internal/cron/refresh-tokens` (returns counts only).
+
+
+## Phase 5 (Composer, post history, per-target retry): done (pending e2e on production)
+
+### Built
+- **Migration** `supabase/migrations/20261214000001_phase5_composer.sql` (no new tables or columns: `posts.version` already existed). All functions are SECURITY DEFINER, `search_path=''`, executable by `service_role` only, take the owner's `p_user_id` and filter on it AND on the expected current status in one statement:
+  - `save_draft(user, post, expected_version, caption, account_ids, overrides jsonb, media_id)` -> `ok | not_found | not_draft | conflict | bad_account | bad_media` + new version + removed storage paths. Locks the row, checks `version`, replaces the target set (pending/cancelled targets of dropped accounts deleted, new ones inserted `pending`, cancelled ones revived), stores per-platform overrides in `post_targets.caption_override`, swaps the image, bumps `version`, recomputes.
+  - `publish_draft(user, post, dispatch_id, [expected_version])`: all `pending` targets -> `queued` (`due_at=now()`, `dispatch_id`), refuses when an account is no longer active. The app then calls the existing `dispatchToN8n` (no new dispatch path).
+  - `retry_targets(user, post, target_ids|null, include_unknown, dispatch_id)`: `failed` (and `unknown` only when `include_unknown`) -> `queued` for active accounts only; `platform_container_id` is kept.
+  - `mark_target_published(user, target, url)` (unknown only; also writes a `publish_attempts` row `success`, error text "Marked as published manually."), `cancel_target` (pending -> cancelled), `delete_post` (refuses while a target is queued/publishing; returns media paths), `sweep_stuck_targets(user|null, interval)`.
+  - Policy change: `posts_delete_own` now also requires no queued/publishing target (a direct API delete can no longer orphan an in-flight publish).
+- **Sweeper (interim, Phase 6 adds pg_cron)**: `sweep_stuck_targets` moves `publishing` targets whose `claimed_at` (fallback `updated_at`) is older than 15 minutes, and `queued` targets whose `updated_at`/`due_at` are older than 15 minutes, to `unknown` (message "We can't tell whether this was published. Check the platform."), writes an `unknown` attempt, recomputes the post. Called from the Posts list and Post detail page loads (`sweepStuckTargets`, never throws). `p_user_id = null` sweeps everyone (for cron).
+- **Late results**: `applyResults` now also accepts a target in `unknown` (not only `publishing`), so a real result arriving after the sweeper gave up still lands instead of being dropped.
+- **Pure logic** `src/lib/posts/logic.ts` (guards `canRetry/canMarkPublished/canCancelTarget/canDeletePost/isEditableDraft`, `isStuck`, status filters, URL parsing, badge variants), `src/lib/validation/composer.ts` (`effectiveCaption`, `validateComposer` = per-platform validation with overrides using the existing `validateCaption`, `validateDraft`), `src/lib/posts/format.ts` (UTC timestamps, snippet).
+- **Services** `src/services/publishing/drafts.ts` (`createDraft`, `saveDraft`, `publishDraft`), `transitions.ts` (`retryTargets`, `markTargetPublished`, `cancelTarget`, `deletePost`, `sweepStuckTargets`). `createAndPublishPost` is kept (existing tests use it) but the UI no longer calls it.
+- **Drafts policy**: a draft may be saved incomplete (needs a caption or image and at least one account; no platform limits). Platform limits, the Instagram image requirement and the Instagram aspect ratio are enforced on Publish (client and `publishDraft`).
+- **Routes/pages**: `/dashboard/posts` (list: newest first, 50 per page with Newer/Older, filter all/drafts/published/partially published/failed/in progress/cancelled, thumbnail, per-platform status badges, created/published time (UTC), "New post"), `/dashboard/posts/new`, `/dashboard/posts/[id]` (detail: image, caption, per-target card with platform, account, status, "View on ..." link, error, attempts count, override, attempt history with time/outcome/error/n8n execution id; Retry, Retry all failed, Mark as published with optional URL, Retry anyway (confirm dialog about duplicates), Remove from this post (pending), Edit (drafts only), Delete post with the note that platform posts are not deleted), `/dashboard/posts/[id]/edit`. Server actions in `src/app/dashboard/posts/actions.ts` (ownership is checked with the RLS-scoped client first, then the service-role RPC re-checks owner + status).
+- **UI**: `composer.tsx` (replaces `quick-post-form.tsx`): base caption, optional per-platform caption (button per selected platform), live per-platform counters, image upload (as before; an image already attached to a draft is detached on save, not immediately), "Save as draft" and "Publish now". New shadcn-style `src/components/ui/alert-dialog.tsx` (written by hand: the shadcn CLI prompted to overwrite `button.tsx`), `confirm-form.tsx`, `post-status-badge.tsx`.
+- Template unchanged (`TEMPLATE_VERSION` stays 3): `claim_dispatch` already uses `coalesce(caption_override, post.caption)`.
+
+### Checks (2026-12-14, Node 22, local Supabase reset from scratch with the new migration)
+| Command | Result |
+|---|---|
+| `pnpm typecheck` | pass |
+| `pnpm lint` | pass |
+| `pnpm test` | pass, 77 tests (18 new in `tests/unit/phase5.test.ts`: guards, stuck detection, filters, URL parsing, validation with overrides, draft rules) |
+| `pnpm test:rls` | pass, 33 tests (10 new in `tests/rls/phase5.test.ts`: every new RPC denied to anon and signed-in users, wrong-owner calls change nothing, no direct target updates, direct post delete refused while publishing) |
+| `pnpm test:integration` | pass, 50 tests (15 new in `tests/integration/phase5.test.ts`: draft create/save/version conflict/media swap, owner and draft-only checks, publish validation + single dispatch + double-submit, retry only the chosen target, bulk retry, unknown excluded from bulk, retry anyway, inactive account refused, mark published, cancel, sweeper (scoped, idempotent, threshold), late result on swept target, delete + storage cleanup) |
+| `pnpm build` | pass (new routes listed) |
+| Smoke (`next dev` against local Supabase, user session cookie) | list, status filter, detail (retry / unknown message / mark published / retry anyway / attempt history / retry-all), draft detail, edit page, non-draft edit redirect, new page, unknown id 404 all as expected; the sweeper ran on page load and turned a 30-minute-old `publishing` target into `unknown` |
+
+### Verified vs assumed
+- Verified locally: everything in the table, migration applies from scratch, RPC grants, atomic status guards, optimistic-lock conflict, storage object cleanup.
+- Assumed / not verified: the interactive browser flows (server actions via real form posts, the confirm dialog, the composer's per-platform counters and image replacement), the redirect `?notice=`/`?error=` messages, dark mode, hosted migration via CI, real n8n/Meta publishing of a retried target (the retry reuses the same dispatch path as Phase 4, template unchanged).
+- Known limits: a user can still edit `posts.status` directly via RLS (Phase 1 note). The sweeper only runs when a Posts page is opened (Phase 6 adds pg_cron). Cancelling every pending target of a draft makes the post `cancelled` (no longer editable). Deleting a post never touches the platforms. The old retry-time container check (C5.2) is still the Phase 7 TODO: a retried IG/Threads target creates a new container.
+- Mark as published writes an attempt with outcome `success` and the error column used as a note.
+
+### User steps (production https://social.brewthings.dev)
+1. `git push`; CI applies `20261214000001_phase5_composer.sql` to hosted Supabase (check the db-migrate workflow is green) and Vercel redeploys.
+2. Posts > **New post**: write a caption, pick one Facebook Page, **Save as draft**. Expect the detail page "Draft saved." with a Draft badge, a pending target and an Edit button; no publish happened.
+3. **Edit** the draft: change the caption, tick Threads, write a different Threads caption ("Write a different caption for Threads"), add an image, **Save as draft**. Open the same draft in a second tab before saving in the first, then save in the second: expect "This draft was changed somewhere else ... Reload".
+4. On a draft, **Remove from this post** on one target, then Edit and re-add it.
+5. Edit the draft and press **Publish now**: expect statuses to move to published after ~10-45 s (reload), each with a "View on ..." link and an attempt history entry with the n8n execution id. Try Instagram without an image: Publish is disabled with "Instagram needs an image."
+6. Posts list: check the filters (All / Drafts / Published / Partially published / Failed / In progress), thumbnails, per-platform badges, times (UTC).
+7. Failure + retry: make one target fail (e.g. a Threads post over the limit is blocked client side, so use a revoked token or stop n8n briefly), then on the detail page press **Retry** (only that target moves) and **Retry all failed**.
+8. Unknown: stuck targets appear after 15 minutes (e.g. publish while n8n is stopped mid-run, wait 15 min, reload the post). Expect "We can't tell whether this was published. Check the platform." with **Mark as published** (optional URL) and **Retry anyway** (confirm dialog warning about duplicates).
+9. **Delete post** on a finished post: confirm dialog says platform posts are not deleted; the image is removed from Storage; the post cannot be deleted while a target is queued/publishing.

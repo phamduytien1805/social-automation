@@ -236,9 +236,25 @@ isOneToOne: true
             "acquire_n8n_reconcile_lock":
 { Args: { "p_ttl_seconds"?: number,"p_user_id": string }; Returns: string
                            },
+"cancel_target":
+{ Args: { "p_target_id": string,"p_user_id": string }; Returns: boolean
+                           },
 "claim_dispatch":
 { Args: { "p_dispatch_id": string,"p_user_id": string }; Returns: {
               "attempt_count": number,"caption": string,"platform": string,"platform_account_id": string,"platform_container_id": string,"post_id": string,"social_account_id": string,"target_id": string
+            }[]
+                           },
+"delete_post":
+{ Args: { "p_post_id": string,"p_user_id": string }; Returns: {
+              "removed_paths": (string)[],"result": string
+            }[]
+                           },
+"mark_target_published":
+{ Args: { "p_target_id": string,"p_url": string,"p_user_id": string }; Returns: boolean
+                           },
+"publish_draft":
+{ Args: { "p_dispatch_id": string,"p_expected_version"?: number,"p_post_id": string,"p_user_id": string }; Returns: {
+              "queued": number,"result": string
             }[]
                            },
 "recompute_post_status":
@@ -246,6 +262,21 @@ isOneToOne: true
                            },
 "release_n8n_reconcile_lock":
 { Args: { "p_token": string,"p_user_id": string }; Returns: undefined
+                           },
+"retry_targets":
+{ Args: { "p_dispatch_id": string,"p_include_unknown": boolean,"p_post_id": string,"p_target_ids": (string)[],"p_user_id": string }; Returns: {
+              "target_id": string
+            }[]
+                           },
+"save_draft":
+{ Args: { "p_account_ids": (string)[],"p_caption": string,"p_expected_version": number,"p_media_id": string,"p_overrides": Json,"p_post_id": string,"p_user_id": string }; Returns: {
+              "new_version": number,"removed_paths": (string)[],"result": string
+            }[]
+                           },
+"sweep_stuck_targets":
+{ Args: { "p_older_than"?: string,"p_user_id": string }; Returns: {
+              "post_id": string
+            }[]
                            }
           }
           Enums: {

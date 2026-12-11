@@ -68,6 +68,8 @@ The Meta and Threads APIs **don't accept idempotency keys**, so a key column alo
 2. **Use the two-phase container APIs (Instagram, Threads):** save `platform_container_id` before calling publish. Before retrying, check the container's status; if it's already `PUBLISHED`, record success instead of publishing again.
 3. **Ambiguous failures become `unknown`:** a timeout *after* the publish request was sent is never retried automatically. The user sees "check the platform, then mark done or retry". Retry automatically only on errors that clearly happened before the request (DNS, 429 before the call, container still processing).
 4. A stale lease (`publishing` for more than 15 minutes) gets moved to `unknown` by the sweeper, not back to `queued`.
+   - **Phase 5 (interim sweeper):** `sweep_stuck_targets(user|null, interval)` implements this (also for `queued` targets that were never claimed) and is called lazily when the Posts list/detail page loads; Phase 6 calls it from pg_cron with `null`. `unknown` targets are never retried automatically: the user chooses "Mark as published" (`mark_target_published`) or "Retry anyway" (`retry_targets` with `include_unknown`, behind a duplicate-risk confirm). A late real result from n8n is still accepted for an `unknown` target (`applyResults`).
+   - All user-triggered transitions (`save_draft`, `publish_draft`, `retry_targets`, `mark_target_published`, `cancel_target`, `delete_post`) are service-role-only RPCs that filter on owner and expected status atomically and recompute the post status.
 
 ### C6. Scheduling: Vercel Cron alone isn't enough
 - Vercel **Hobby** cron runs at most once a day, so it's no use for minute-level scheduling.
@@ -76,6 +78,7 @@ The Meta and Threads APIs **don't accept idempotency keys**, so a key column alo
   2. Groups them by user, creates signed media URLs **at dispatch time**, and calls that user's webhook.
   3. Sweeps stale leases (C5.4).
 - Editing or cancelling: allowed only while the targets are `pending`. Use a `posts.version` column for optimistic locking, so an edit that races with dispatch fails cleanly.
+  - **Phase 5:** drafts are posts with `status='draft'` and `pending` targets (no dispatch). `save_draft` requires the expected `version` (stale -> `conflict`, nothing written) and bumps it; `publish_draft` queues the pending targets and the app then uses the normal `dispatchToN8n` path. Drafts may be saved incomplete; platform limits are enforced at publish time. Per-platform captions live in `post_targets.caption_override` (blank = none).
 - Publish Now uses the same path (it marks targets due now and calls dispatch inline).
 
 ### C7. Media rules the PRD leaves out
