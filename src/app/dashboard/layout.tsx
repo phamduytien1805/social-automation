@@ -1,5 +1,7 @@
 import { redirect } from "next/navigation";
-import { TabBar, TopBar } from "@/components/top-bar";
+import { AppSidebar } from "@/components/app-sidebar";
+import { SidebarInset, SidebarProvider, SidebarTrigger } from "@/components/ui/sidebar";
+import { Wordmark } from "@/components/wordmark";
 import { createClient } from "@/lib/supabase/server";
 
 export default async function DashboardLayout({ children }: { children: React.ReactNode }) {
@@ -9,12 +11,17 @@ export default async function DashboardLayout({ children }: { children: React.Re
   const { data: profile } = await supabase.from("profiles").select("full_name").eq("id", user.id).maybeSingle();
 
   return (
-    <div className="flex min-h-screen flex-col bg-canvas">
-      <a href="#main" className="sr-only z-50 rounded-pill bg-surface px-4 py-2 text-sm font-medium shadow-md focus:not-sr-only focus:fixed focus:top-2 focus:left-2">Skip to content</a>
-      <TopBar email={user.email ?? ""} name={profile?.full_name ?? ""} />
-      {/* Content: max 1200px, generous padding; bottom padding clears the mobile tab bar. */}
-      <main id="main" className="mx-auto w-full max-w-[1200px] flex-1 px-4 pt-8 pb-28 md:px-8 md:pt-12 md:pb-20">{children}</main>
-      <TabBar />
-    </div>
+    <SidebarProvider>
+      <a href="#main" className="sr-only z-50 rounded-md bg-background px-3 py-2 text-sm font-medium focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:ring-2 focus:ring-ring">Skip to content</a>
+      <AppSidebar email={user.email ?? ""} name={profile?.full_name ?? ""} />
+      <SidebarInset>
+        <header className="sticky top-0 z-20 flex h-14 items-center gap-3 border-b border-border bg-background px-4 md:hidden">
+          <SidebarTrigger aria-label="Open navigation" />
+          <Wordmark />
+        </header>
+        {/* Content: max 1200px, 32px padding on desktop (16px on mobile). Use <Grid>/<Col> inside for the 12-col grid. */}
+        <main id="main" className="mx-auto w-full max-w-[1200px] flex-1 px-4 py-6 md:px-8 md:py-8">{children}</main>
+      </SidebarInset>
+    </SidebarProvider>
   );
 }

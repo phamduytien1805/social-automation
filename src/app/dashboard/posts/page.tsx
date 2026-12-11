@@ -1,11 +1,11 @@
 import Link from "next/link";
-import { CaretLeft, CaretRight, FileText, Plus } from "@phosphor-icons/react/dist/ssr";
+import { ChevronLeft, ChevronRight, FileText, Plus } from "lucide-react";
 import { EmptyState } from "@/components/empty-state";
+import { LinkTabs } from "@/components/link-tabs";
 import { LocalTime } from "@/components/local-time";
 import { Notice } from "@/components/notice";
 import { PageHeader } from "@/components/page-header";
 import { PLATFORM_NAME, PlatformIcon } from "@/components/platform-icon";
-import { SegmentedNav } from "@/components/segmented-control";
 import { StatusBadge } from "@/components/status-badge";
 import { Button } from "@/components/ui/button";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
@@ -45,19 +45,19 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ s
   const href = (status: string, p = 0) => `/dashboard/posts?${new URLSearchParams({ ...(status !== "all" ? { status } : {}), ...(p ? { page: String(p) } : {}) })}`;
 
   return (
-    <div className="space-y-8">
+    <div className="space-y-6">
       <PageHeader
+        eyebrow="Content"
         title="Posts"
         description="Every draft, scheduled and published post."
         actions={<Button asChild variant="accent"><Link href="/dashboard/posts/new"><Plus /> New post</Link></Button>}
       />
       {sp.error && <Notice tone="error">{sp.error}</Notice>}
       {sp.notice && <Notice tone="success">{sp.notice}</Notice>}
-      <SegmentedNav label="Filter by status" items={STATUS_FILTERS.map((f) => ({ key: f, href: href(f), label: FILTER_LABELS[f], active: f === filter }))} />
+      <LinkTabs label="Filter by status" items={STATUS_FILTERS.map((f) => ({ href: href(f), label: FILTER_LABELS[f], active: f === filter }))} />
       {posts.length === 0 ? (
         <EmptyState
           icon={FileText}
-          tone="purple"
           title={filter === "all" ? "No posts yet" : "No posts with this status"}
           description={filter === "all" ? "Create your first post to publish or schedule it." : "Try another filter."}
           action={filter === "all" ? <Button asChild variant="accent"><Link href="/dashboard/posts/new"><Plus /> New post</Link></Button> : undefined}
@@ -89,10 +89,10 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ s
                     <div className="flex items-start gap-3">
                       {thumb && (
                         // eslint-disable-next-line @next/next/no-img-element
-                        <img src={thumb} alt="" className="size-14 shrink-0 rounded-sm object-cover" />
+                        <img src={thumb} alt="" className="size-12 shrink-0 rounded-sm border border-border object-cover" />
                       )}
                       <div className="min-w-0 space-y-1">
-                        <Link href={`/dashboard/posts/${p.id}`} className="line-clamp-2 text-[15px] font-medium underline-offset-4 hover:text-accent hover:underline">{snippet(p.caption)}</Link>
+                        <Link href={`/dashboard/posts/${p.id}`} className="line-clamp-2 text-sm font-medium underline-offset-4 hover:underline">{snippet(p.caption)}</Link>
                         <p className="type-meta tabular md:hidden">{when}</p>
                       </div>
                     </div>
@@ -119,8 +119,8 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ s
       )}
       {(page > 0 || hasNext) && (
         <nav aria-label="Pagination" className="flex gap-2">
-          {page > 0 && <Button asChild variant="outline" size="sm"><Link href={href(filter, page - 1)}><CaretLeft /> Newer</Link></Button>}
-          {hasNext && <Button asChild variant="outline" size="sm"><Link href={href(filter, page + 1)}>Older <CaretRight /></Link></Button>}
+          {page > 0 && <Button asChild variant="outline" size="sm"><Link href={href(filter, page - 1)}><ChevronLeft /> Newer</Link></Button>}
+          {hasNext && <Button asChild variant="outline" size="sm"><Link href={href(filter, page + 1)}>Older <ChevronRight /></Link></Button>}
         </nav>
       )}
     </div>

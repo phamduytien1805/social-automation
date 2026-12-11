@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { Pulse } from "@phosphor-icons/react/dist/ssr";
+import { Activity } from "lucide-react";
 import { EmptyState } from "@/components/empty-state";
 import { LocalTime } from "@/components/local-time";
 import { Notice } from "@/components/notice";
@@ -7,8 +7,6 @@ import { PageHeader } from "@/components/page-header";
 import { PlatformIcon, PLATFORM_NAME } from "@/components/platform-icon";
 import { Section } from "@/components/section";
 import { StatusBadge } from "@/components/status-badge";
-import { Tile } from "@/components/tile";
-import { buttonVariants } from "@/components/ui/button";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { mergeEvents, type ActivityEvent } from "@/lib/activity";
 import { snippet } from "@/lib/posts/format";
@@ -21,9 +19,9 @@ export const dynamic = "force-dynamic";
 
 function KV({ label, children }: { label: string; children: React.ReactNode }) {
   return (
-    <div className="grid grid-cols-1 gap-1 py-4 sm:grid-cols-[200px_1fr] sm:gap-4">
+    <div className="grid grid-cols-1 gap-1 py-3 sm:grid-cols-[200px_1fr] sm:gap-4">
       <dt className="type-label text-muted-foreground">{label}</dt>
-      <dd className="min-w-0 text-[15px]">{children}</dd>
+      <dd className="min-w-0 text-sm">{children}</dd>
     </div>
   );
 }
@@ -63,25 +61,25 @@ export default async function Page() {
   ]);
 
   return (
-    <div className="space-y-12">
-      <PageHeader title="Automation & activity" description="Workflow status, account health and recent events." />
+    <div className="space-y-10">
+      <PageHeader eyebrow="System" title="Automation & activity" description="Workflow status, account health and recent events." />
 
-      <Section title="Workflow status">
+      <Section eyebrow="Automation" title="Workflow status">
         {workflow ? (
           <div className="space-y-3">
-            <Tile as="dl" className="divide-y divide-border py-2 md:py-3">
+            <dl className="divide-y divide-border border-y border-border">
               <KV label="Setup state"><StatusBadge status={workflow.setup.state === "failed" ? "failed" : workflow.setup.state} /></KV>
               <KV label="Template version"><span className="tabular">{workflow.templateVersion ?? "-"}</span>{workflow.templateVersion !== null && workflow.templateVersion !== TEMPLATE_VERSION && <span className="type-meta"> (current is {TEMPLATE_VERSION}, will update on next reconcile)</span>}</KV>
               <KV label="Last reconciled">{workflow.lastReconciledAt ? <LocalTime iso={workflow.lastReconciledAt} /> : <span className="text-muted-foreground">Never</span>}</KV>
-            </Tile>
+            </dl>
             {workflow.lastReconcileError && <Notice tone="error"><p className="font-medium">Last reconcile error</p><p className="break-words">{redactString(workflow.lastReconcileError)}</p></Notice>}
           </div>
         ) : (
-          <EmptyState icon={Pulse} tone="purple" title="No workflow yet" description="Your publishing workflow is created after you connect an account." action={<Link className={buttonVariants({ variant: "outline" })} href="/dashboard/social-accounts">Go to Accounts</Link>} />
+          <EmptyState icon={Activity} title="No workflow yet" description="Your publishing workflow is created after you connect an account." action={<Link className="text-sm underline underline-offset-4" href="/dashboard/social-accounts">Go to Accounts</Link>} />
         )}
       </Section>
 
-      <Section title="Account health">
+      <Section eyebrow="Channels" title="Account health">
         {accounts.data?.length ? (
           <Table className="min-w-[640px]">
             <caption className="sr-only">Social account health</caption>
@@ -93,35 +91,35 @@ export default async function Page() {
             <TableBody>
               {accounts.data.map((a) => (
                 <TableRow key={a.id}>
-                  <TableCell className="text-[14px]"><span className="flex items-center gap-2"><PlatformIcon platform={a.platform} title={PLATFORM_NAME[a.platform]} />{a.display_name ?? a.platform_account_id}</span></TableCell>
+                  <TableCell className="text-[13px]"><span className="flex items-center gap-2"><PlatformIcon platform={a.platform} title={PLATFORM_NAME[a.platform]} />{a.display_name ?? a.platform_account_id}</span></TableCell>
                   <TableCell><StatusBadge status={a.status} /></TableCell>
-                  <TableCell className="tabular text-[14px]">
+                  <TableCell className="tabular text-[13px]">
                     {a.token_expires_at ? <LocalTime iso={a.token_expires_at} /> : <span className="text-muted-foreground">Not reported</span>}
                     {a.platform === "threads" && a.token_expires_at && <p className="type-meta">Refreshed automatically</p>}
                   </TableCell>
-                  <TableCell className="tabular text-[14px]">{a.last_checked_at ? <LocalTime iso={a.last_checked_at} /> : <span className="text-muted-foreground">Never</span>}</TableCell>
+                  <TableCell className="tabular text-[13px]">{a.last_checked_at ? <LocalTime iso={a.last_checked_at} /> : <span className="text-muted-foreground">Never</span>}</TableCell>
                 </TableRow>
               ))}
             </TableBody>
           </Table>
         ) : (
-          <EmptyState icon={Pulse} tone="orange" title="No accounts connected" description="Connect an account to see its health here." action={<Link className={buttonVariants({ variant: "outline" })} href="/dashboard/social-accounts">Go to Accounts</Link>} />
+          <EmptyState title="No accounts connected" description="Connect an account to see its health here." action={<Link className="text-sm underline underline-offset-4" href="/dashboard/social-accounts">Go to Accounts</Link>} />
         )}
       </Section>
 
-      <Section title="Recent events" description="Publish attempts, post creation, and the latest scheduling or cancellation of each post. Older status changes are not recorded.">
+      <Section eyebrow="Log" title="Recent events" description="Publish attempts, post creation, and the latest scheduling or cancellation of each post. Older status changes are not recorded.">
         {events.length ? (
-          <Tile as="ul" className="divide-y divide-border py-2 md:py-3">
+          <ul className="divide-y divide-border border-y border-border">
             {events.map((e) => (
-              <li key={e.key} className="flex flex-wrap items-center gap-x-4 gap-y-1.5 py-3.5">
+              <li key={e.key} className="flex flex-wrap items-center gap-x-4 gap-y-1 py-3">
                 <span className="tabular type-meta w-44 shrink-0"><LocalTime iso={e.at} /></span>
-                {e.status ? <StatusBadge status={e.status} /> : <span className="type-meta w-[88px]">{e.kind}</span>}
-                {e.href ? <Link href={e.href} className="min-w-0 flex-1 text-[15px] underline-offset-4 hover:text-accent hover:underline">{e.text}</Link> : <span className="min-w-0 flex-1 text-[15px]">{e.text}</span>}
+                {e.status ? <StatusBadge status={e.status} /> : <span className="type-eyebrow w-[88px]">{e.kind}</span>}
+                {e.href ? <Link href={e.href} className="min-w-0 flex-1 text-sm underline-offset-4 hover:underline">{e.text}</Link> : <span className="min-w-0 flex-1 text-sm">{e.text}</span>}
               </li>
             ))}
-          </Tile>
+          </ul>
         ) : (
-          <EmptyState icon={Pulse} tone="green" title="No events yet" description="Events appear as you create and publish posts." />
+          <EmptyState icon={Activity} title="No events yet" description="Events appear as you create and publish posts." />
         )}
       </Section>
     </div>

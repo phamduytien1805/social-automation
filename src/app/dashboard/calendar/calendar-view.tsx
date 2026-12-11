@@ -2,11 +2,10 @@
 
 import Link from "next/link";
 import { useSyncExternalStore } from "react";
-import { CalendarBlank, XCircle } from "@phosphor-icons/react/dist/ssr";
+import { CalendarDays } from "lucide-react";
 import { EmptyState } from "@/components/empty-state";
 import { PlatformIcon } from "@/components/platform-icon";
 import { StatusBadge } from "@/components/status-badge";
-import { Tile } from "@/components/tile";
 import { buildMonthGrid, bucketByDay, type MonthRef } from "@/lib/calendar";
 import { cn } from "@/lib/utils";
 
@@ -40,9 +39,9 @@ function Entry({ e, tz }: { e: CalendarEntry; tz: string }) {
   return (
     <Link
       href={`/dashboard/posts/${e.id}`}
-      className="focus-ring motion-bento flex min-w-0 items-center gap-1.5 rounded-pill bg-chip px-2.5 py-1 text-[12px] leading-tight transition-colors outline-none hover:bg-chip-strong"
+      className="flex min-w-0 items-center gap-1.5 border-l-2 border-border px-1.5 py-1 text-[12px] leading-tight transition-colors duration-150 hover:bg-surface-2 data-[danger=true]:border-danger"
+      data-danger={e.status === "failed"}
     >
-      {e.status === "failed" && <XCircle aria-hidden className="size-3.5 shrink-0 text-danger" />}
       <time dateTime={e.at} className="tabular shrink-0 text-muted-foreground" suppressHydrationWarning>{timeLabel(e.at, tz)}</time>
       <span className="flex shrink-0 gap-0.5">{e.platforms.map((p) => <PlatformIcon key={p} platform={p} className="size-3" />)}</span>
       <span className="min-w-0 truncate">{e.title}</span>
@@ -61,21 +60,21 @@ export function CalendarView({ month, entries, todayIso }: { month: MonthRef; en
   const empty = agendaDays.length === 0;
 
   if (empty) {
-    return <EmptyState icon={CalendarBlank} tone="purple" title={`Nothing in ${MONTH_NAMES[month.month - 1]} ${month.year}`} description="Scheduled, published and failed posts appear here on the day they go out." />;
+    return <EmptyState icon={CalendarDays} title={`Nothing in ${MONTH_NAMES[month.month - 1]} ${month.year}`} description="Scheduled, published and failed posts appear here on the day they go out." />;
   }
 
   return (
-    <Tile padded={false} className="p-4 md:p-6">
-      <p className="type-meta mb-4">Times shown in {tz.replace(/_/g, " ")}.</p>
+    <>
+      <p className="type-meta">Times shown in {tz.replace(/_/g, " ")}.</p>
       {/* Desktop month grid */}
-      <div role="grid" aria-label={`${MONTH_NAMES[month.month - 1]} ${month.year}`} className="hidden space-y-1.5 md:block">
-        <div role="row" className="grid grid-cols-7 gap-1.5">
+      <div role="grid" aria-label={`${MONTH_NAMES[month.month - 1]} ${month.year}`} className="hidden border-t border-l border-border md:block">
+        <div role="row" className="grid grid-cols-7 bg-surface-2">
           {WEEKDAYS.map((w) => (
-            <div key={w} role="columnheader" className="px-2 pb-1 text-[13px] font-medium text-muted-foreground">{w}</div>
+            <div key={w} role="columnheader" className="type-eyebrow border-r border-b border-border px-2 py-2">{w}</div>
           ))}
         </div>
         {weeks.map((week, i) => (
-          <div key={i} role="row" className="grid grid-cols-7 gap-1.5">
+          <div key={i} role="row" className="grid grid-cols-7">
             {week.map((d) => {
               const list = byDay.get(d.key) ?? [];
               const shown = list.slice(0, 3);
@@ -83,15 +82,15 @@ export function CalendarView({ month, entries, todayIso }: { month: MonthRef; en
                 <div
                   key={d.key}
                   role="gridcell"
-                  className={cn("min-h-28 min-w-0 space-y-1 rounded-md p-2", d.inMonth ? "bg-surface-2" : "text-muted-foreground opacity-60")}
+                  className={cn("min-h-28 min-w-0 space-y-1 border-r border-b border-border p-1.5", !d.inMonth && "bg-surface-2/50 text-muted-foreground")}
                 >
-                  <p className={cn("tabular text-[13px] font-medium", d.key === today && "inline-flex h-6 min-w-6 items-center justify-center rounded-pill bg-primary px-1.5 text-primary-foreground")}>
+                  <p className={cn("tabular text-[12px] font-medium", d.key === today && "inline-flex size-5 items-center justify-center rounded-sm bg-foreground text-background")}>
                     {d.day}
                     {d.key === today && <span className="sr-only"> (today)</span>}
                   </p>
                   {d.inMonth && shown.map((e) => <Entry key={e.id} e={e} tz={tz} />)}
                   {d.inMonth && list.length > shown.length && (
-                    <p className="type-meta px-2">+{list.length - shown.length} more (see Posts)</p>
+                    <p className="type-meta px-1.5">+{list.length - shown.length} more (see Posts)</p>
                   )}
                 </div>
               );
@@ -101,22 +100,20 @@ export function CalendarView({ month, entries, todayIso }: { month: MonthRef; en
       </div>
 
       {/* Mobile agenda */}
-      <ol className="divide-y divide-border md:hidden" aria-label="Agenda">
+      <ol className="divide-y divide-border border-y border-border md:hidden" aria-label="Agenda">
         {agendaDays.map((k) => {
           const [y, m, d] = k.split("-").map(Number);
           const label = new Intl.DateTimeFormat("en-GB", { weekday: "short", day: "numeric", month: "short", timeZone: "UTC" }).format(new Date(Date.UTC(y, m - 1, d)));
           return (
-            <li key={k} className="space-y-2 py-4 first:pt-0 last:pb-0">
-              <h3 className="text-[15px] font-semibold">
-                {k === today ? <span className="inline-flex h-6 items-center rounded-pill bg-primary px-2.5 text-[13px] text-primary-foreground">{label}<span className="sr-only"> (today)</span></span> : label}
-              </h3>
-              <ul className="space-y-1">
+            <li key={k} className="space-y-2 py-3">
+              <h3 className="type-eyebrow">{label}{k === today && " (today)"}</h3>
+              <ul className="space-y-2">
                 {(byDay.get(k) ?? []).map((e) => (
                   <li key={e.id}>
-                    <Link href={`/dashboard/posts/${e.id}`} className="focus-ring motion-bento flex items-center gap-3 rounded-md px-1 py-2 transition-colors outline-none hover:bg-surface-2">
-                      <time dateTime={e.at} className="tabular w-12 shrink-0 text-[14px] text-muted-foreground" suppressHydrationWarning>{timeLabel(e.at, tz)}</time>
+                    <Link href={`/dashboard/posts/${e.id}`} className="flex items-center gap-3 py-1 transition-colors duration-150 hover:bg-surface-2/60">
+                      <time dateTime={e.at} className="tabular w-12 shrink-0 text-[13px] text-muted-foreground" suppressHydrationWarning>{timeLabel(e.at, tz)}</time>
                       <span className="flex shrink-0 gap-1">{e.platforms.map((p) => <PlatformIcon key={p} platform={p} />)}</span>
-                      <span className="min-w-0 flex-1 truncate text-[15px]">{e.title}</span>
+                      <span className="min-w-0 flex-1 truncate text-sm">{e.title}</span>
                       <StatusBadge status={e.status} />
                     </Link>
                   </li>
@@ -126,6 +123,6 @@ export function CalendarView({ month, entries, todayIso }: { month: MonthRef; en
           );
         })}
       </ol>
-    </Tile>
+    </>
   );
 }

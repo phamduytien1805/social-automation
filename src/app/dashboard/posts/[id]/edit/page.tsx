@@ -37,6 +37,7 @@ export default async function Page({ params, searchParams }: { params: Promise<{
   return (
     <div className="space-y-8">
       <PageHeader
+        eyebrow="Content"
         title={post.status === "scheduled" ? "Edit scheduled post" : "Edit draft"}
         description="Changes are saved when you press Save as draft, Schedule or Publish now."
       />

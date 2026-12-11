@@ -1,8 +1,8 @@
 import { cn } from "@/lib/utils";
 
-/** 12-column desktop grid (4 columns on mobile, 20px gutters). Children use <Col span={n}>. */
+/** 12-column desktop grid (4 columns on mobile, 24px gutters). Children use <Col span={n}>. */
 export function Grid({ className, ...props }: React.ComponentProps<"div">) {
-  return <div className={cn("grid grid-cols-4 gap-5 md:grid-cols-12", className)} {...props} />;
+  return <div className={cn("grid grid-cols-4 gap-x-6 gap-y-8 md:grid-cols-12", className)} {...props} />;
 }
 
 // Static class names so Tailwind can see them.
