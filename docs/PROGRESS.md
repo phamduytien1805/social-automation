@@ -27,13 +27,14 @@ Mark each [x] when the user confirms. Phase 2 starts when all are done.
 - [x] 1. Local run: `pnpm supabase start ...` + `pnpm dev` (port 3001); magic-link login works via Mailpit (http://127.0.0.1:54324)
 - [x] 2. Hosted Supabase project created; `supabase link` + `supabase db push --remote` (CLI v3 targets the local stack unless `--remote` is passed); URL config (Site URL + redirect URLs) set; **email templates "Confirm signup" and "Magic Link" pasted from `supabase/templates/confirmation.html` / `magic_link.html`** (Dashboard > Authentication > Emails), otherwise hosted magic links use the PKCE flow and break across browsers
 - [x] 3. Meta App A (FB Login + Pages + Instagram w/ FB Login use cases), Development mode, Testers added; Supabase callback URIs registered; Facebook provider enabled in hosted Supabase + local `supabase/.env`
-- [ ] 3b. Threads app (App B, separate if Meta requires) created, Threads testers accepted
-- [ ] 4. Private GitHub repo + Vercel deploy with env vars; Facebook login works on Vercel URL
+- [x] 3b. Threads app (App B, separate if Meta requires) created, Threads testers accepted
+- [x] 4. Private GitHub repo + Vercel deploy with env vars; Facebook login works on Vercel URL
 - [ ] 5. n8n on VPS (infra/n8n/README.md): HTTPS up, owner account created, API key created, smoke curls pass, N8N_ENCRYPTION_KEY backed up
 - [ ] 6. `.env.local` filled (Meta, Threads, n8n)
-- Record here (non-secret): Vercel domain = ?, n8n domain = ?, Threads separate app = ?
+- Record here (non-secret): Vercel domain = ?, n8n domain = ?, Threads separate app = no (same app as Page+IG)
 
 ## Log
+- 2026-12-11: Threads use case added to the **same** Page+Instagram app (allowed there). THREADS_APP_ID/SECRET = the Threads-specific id/secret from that use case's settings. App deployed to **Vercel**; Facebook login works on the Vercel URL. Setup steps 3b and 4 done. User has a VPS → step 5 (n8n) next.
 - 2026-12-11: Gotcha: after login user landed on an unexpected page because hosted Supabase **Site URL / Redirect URLs** were misconfigured. If `redirectTo` (APP_BASE_URL/auth/callback) is not in the allow-list, Supabase silently falls back to Site URL and skips our callback. Site URL must be the bare origin; Redirect URLs must include `<origin>/**` for every environment (127.0.0.1:3001, localhost:3001, Vercel). Fixed by user; login works.
 - 2026-12-11: Business-type App A cannot offer `email`/`public_profile` (Login for Business configs only list Page/IG/business perms) → created a **separate Meta app "Social Login"** (use case: Facebook Login only, `email` added) whose App ID/Secret are in the **Supabase Facebook provider**. Facebook app login works against hosted Supabase. `META_LOGIN_CONFIG_ID` stays unset. Meta apps now: (1) "Social Login" → Supabase provider; (2) Page+Instagram app → META_APP_ID/SECRET (Phase 2); (3) Threads app → THREADS_APP_ID/SECRET (Phase 4).
 - 2026-12-11: Setup 3.6 Facebook login failed with "Ứng dụng này cần ít nhất một supported permission" (Business-type app rejects plain scopes). Added optional `META_LOGIN_CONFIG_ID` (env.ts, .env.example): when set, app login passes `config_id` to Facebook (Login for Business configuration with public_profile + email). Fix order: (1) add `email`/`public_profile` permissions to the Page use case; (2) else create a Login Configuration and set META_LOGIN_CONFIG_ID (also in Vercel).
