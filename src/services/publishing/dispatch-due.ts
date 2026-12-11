@@ -17,6 +17,8 @@ export interface DispatchSummary {
   users: number;
   dispatched: number;
   dispatch_failed: number;
+  /** targets failed because they were more than 6 hours past due when claimed (never dispatched) */
+  missed: number;
   /** targets the stale sweeper moved to `unknown` */
   swept: number;
 }
@@ -32,13 +34,14 @@ export async function runDispatchCycle(
   opts: { maxPosts?: number } = {},
 ): Promise<DispatchSummary> {
   const db = createAdminClient();
-  const summary: DispatchSummary = { claimed: 0, skipped_inactive: 0, users: 0, dispatched: 0, dispatch_failed: 0, swept: 0 };
+  const summary: DispatchSummary = { claimed: 0, skipped_inactive: 0, missed: 0, users: 0, dispatched: 0, dispatch_failed: 0, swept: 0 };
 
   const { data, error } = await db.rpc("claim_due_targets", { p_max_posts: opts.maxPosts ?? MAX_POSTS_PER_RUN });
   if (error) throw adminError("claim due targets", error);
   const byDispatch = new Map<string, string>(); // dispatch_id -> user_id
   for (const r of data ?? []) {
-    if (r.outcome === "failed") summary.skipped_inactive++;
+    if (r.outcome === "missed") summary.missed++;
+    else if (r.outcome === "failed") summary.skipped_inactive++;
     else {
       summary.claimed++;
       byDispatch.set(r.dispatch_id, r.user_id);

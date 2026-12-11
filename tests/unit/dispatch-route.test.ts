@@ -19,7 +19,7 @@ afterEach(() => {
 
 describe("dispatch route heartbeat", () => {
   it("records an OK heartbeat after a completed cycle", async () => {
-    cycle.mockResolvedValue({ claimed: 0, skipped_inactive: 0, users: 0, dispatched: 0, dispatch_failed: 0, swept: 0 });
+    cycle.mockResolvedValue({ claimed: 0, skipped_inactive: 0, missed: 0, users: 0, dispatched: 0, dispatch_failed: 0, swept: 0 });
     const { POST } = await load();
     const res = await POST(req("internal-secret-for-test"));
     expect(res.status).toBe(200);
