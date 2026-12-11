@@ -347,21 +347,13 @@
       "custom_access_token": {
         "enabled": true,
         "uri": "pg-functions://postgres/public/reject_password_sessions"
+      },
+      // Audit fixes B: refuses to CREATE users whose email is not in public.allowed_emails (migration 20261219000001).
+      "before_user_created": {
+        "enabled": true,
+        "uri": "pg-functions://postgres/public/allowlist_signup"
       }
     },
-
-    // This hook runs before a new user is created and allows developers to reject the request based on the incoming user object.
-    // "hook": {
-    //   "before_user_created": {
-    //     "enabled": true,
-    //     "uri": "pg-functions://postgres/auth/before-user-created-hook"
-    //   },
-    //   // This hook runs before a token is issued and allows you to add additional claims based on the authentication method used.
-    //   "custom_access_token": {
-    //     "enabled": true,
-    //     "uri": "pg-functions://<database>/<schema>/<hook_name>"
-    //   }
-    // },
 
     // Multi-factor-authentication is available to Supabase Pro plan.
     "mfa": {
