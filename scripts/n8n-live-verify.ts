@@ -138,6 +138,26 @@ async function main() {
     ok(r6.action === "created" && r6.workflowId !== r1.workflowId && r6.webhookPath === r1.webhookPath, "missing remote workflow is recreated (same webhook path)");
     await sleep(1500);
     ok((await hook(r6.webhookPath, `Bearer ${secret}`)) === 200, "webhook 200 after recreation");
+
+    // Phase 4a: 1 extra Instagram account -> IG branch nodes (Wait, IF, HTTP) + FB photo/IF nodes must be accepted by n8n.
+    const { data: ig } = await db
+      .from("social_accounts")
+      .insert({ user_id: userId, platform: "instagram", platform_account_id: "17841000000001", display_name: "@zz-test-ig", metadata: { parent_page_id: "900000002" } })
+      .select("id")
+      .single();
+    await db.from("social_account_secrets").insert({ social_account_id: ig!.id, user_id: userId, access_token_enc: box.encrypt("zz-dummy-token-ig", `social-account:${ig!.id}`), key_version: 1 });
+    const r7 = await reconcileWorkflowWith(deps, userId);
+    ok(r7.action === "updated" && r7.accounts === 3, "PUT with 1 Instagram + 2 Facebook accounts accepted by n8n");
+    const w7 = await real.getWorkflow(r7.workflowId);
+    const names = (w7.nodes ?? []).map((x) => String(x.name));
+    ok(w7.active === true, "workflow with IG branch is active");
+    ok(["IG container 17841000000001", "IG wait 17841000000001", "IG status 17841000000001", "IG publish 17841000000001", "IG permalink 17841000000001", "IG report failed 17841000000001"].every((n) => names.includes(n)), "remote workflow has the Instagram branch nodes");
+    ok(names.filter((n) => n.startsWith("Photo to ")).length === 2, "remote workflow has Facebook photo nodes");
+    ok(r7.accounts === 3 && (w7.nodes ?? []).filter((x) => x.type === "n8n-nodes-base.wait").length === 1, "Wait node kept");
+    await sleep(1500);
+    ok((await hook(r7.webhookPath, `Bearer ${secret}`)) === 200, "webhook auth still 200 with the IG branch");
+    const wrong7 = await hook(r7.webhookPath, "Bearer wrong");
+    ok([401, 403].includes(wrong7), "webhook auth still rejects a wrong header with the IG branch");
   } finally {
     // cleanup: everything tracked + whatever the DB still points to
     const { data: rows } = await db.from("n8n_credentials").select("n8n_credential_id").eq("user_id", userId);

@@ -36,7 +36,7 @@ describe.skipIf(!up)("Phase 2 integration (local Supabase)", () => {
     d[`cb${tag}`] = callback;
     const acc = await svc.from("social_accounts").insert({ user_id: u.id, platform: "facebook", platform_account_id: `pg-${tag}-${randomUUID()}`, display_name: `Page ${tag}` }).select().single();
     d[`acc${tag}`] = acc.data!.id;
-    expect((await svc.from("n8n_workflows").insert({ user_id: u.id, n8n_workflow_id: "wf", webhook_path: `p-${randomUUID()}`, template_version: 1 })).error).toBeNull();
+    expect((await svc.from("n8n_workflows").insert({ user_id: u.id, n8n_workflow_id: "wf", webhook_path: `p-${randomUUID()}`, template_version: 2 })).error).toBeNull();
     expect((await svc.from("n8n_workflow_secrets").insert({
       user_id: u.id,
       webhook_secret_enc: crypto.encryptSecret(webhook, `webhook-secret:${u.id}`),
@@ -212,7 +212,7 @@ describe.skipIf(!up)("Phase 2 integration (local Supabase)", () => {
 
   it("connect Pages upserts account + encrypted secret (reconnect = same row); disconnect clears the secret (reconcile removes the n8n credential, see reconcile tests)", async () => {
     const payload = { pages: [{ id: `pg-${randomUUID()}`, name: "Conn Page", access_token: "TOKEN-1", tasks: ["CREATE_CONTENT"], instagram_business_account_id: null }] };
-    expect(await accounts.connectFacebookPages(A.id, payload, [payload.pages[0].id])).toBe(1);
+    expect(await accounts.connectFacebookPages(A.id, payload, [payload.pages[0].id])).toEqual({ pages: 1, instagram: 0 });
     payload.pages[0].access_token = "TOKEN-2";
     await accounts.connectFacebookPages(A.id, payload, [payload.pages[0].id]);
     const acc = await svc.from("social_accounts").select("*").eq("user_id", A.id).eq("platform_account_id", payload.pages[0].id);

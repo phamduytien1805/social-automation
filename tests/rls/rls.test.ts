@@ -245,6 +245,31 @@ describe.skipIf(!up)("RLS isolation (local Supabase)", () => {
     });
   });
 
+  describe("phase 4a media", () => {
+    it("post_media may be unattached (post_id null) for the owner, but not attached to someone else's post", async () => {
+      const own = await A.client.from("post_media").insert({ post_id: null, user_id: A.id, storage_path: `${A.id}/p4a-${Date.now()}.jpg`, mime_type: "image/jpeg" }).select().single();
+      expect(own.error).toBeNull();
+      expect((await B.client.from("post_media").select("id").eq("id", own.data!.id)).data).toHaveLength(0);
+      const hijack = await B.client.from("post_media").update({ post_id: ids.postA }).eq("id", own.data!.id).select();
+      expect(hijack.data ?? []).toHaveLength(0);
+      const foreignPost = await B.client.from("post_media").insert({ post_id: ids.postA, user_id: B.id, storage_path: `${B.id}/p4a-${Date.now()}.jpg`, mime_type: "image/jpeg" });
+      expect(foreignPost.error).not.toBeNull();
+      const asOther = await B.client.from("post_media").insert({ post_id: null, user_id: A.id, storage_path: `${A.id}/p4a-x-${Date.now()}.jpg`, mime_type: "image/jpeg" });
+      expect(asOther.error).not.toBeNull();
+    });
+
+    it("bucket accepts JPEG only, max 8 MiB", async () => {
+      const b = await svc.storage.getBucket("post-media");
+      expect(b.data?.allowed_mime_types).toEqual(["image/jpeg"]);
+      expect(Number(b.data?.file_size_limit)).toBe(8 * 1024 * 1024);
+    });
+
+    it("claim_dispatch stays service-role only", async () => {
+      const r = await A.client.rpc("claim_dispatch", { p_user_id: A.id, p_dispatch_id: "00000000-0000-4000-8000-000000000000" });
+      expect(r.error).not.toBeNull();
+    });
+  });
+
   describe("storage bucket post-media", () => {
     const body = new Blob([new Uint8Array([0xff, 0xd8, 0xff, 0xd9])], { type: "image/jpeg" });
 

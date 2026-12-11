@@ -335,4 +335,23 @@ describe.skipIf(!up)("reconcile (local Supabase + fake n8n)", () => {
       expect(forced).toBe(1);
     });
   });
+
+  it("an Instagram account gets its own credential and branch; the Page token is the secret; disconnecting removes both", async () => {
+    const u = await mkUser("rcig");
+    const pg = { id: "7001", name: "IG Parent", access_token: "TOKEN-IG-PAGE", tasks: [], instagram_business_account_id: "17841000000007", instagram_username: "igboss", instagram_picture_url: null };
+    await accounts.connectFacebookPages(u.id, { pages: [pg] }, ["7001"], ["17841000000007"]);
+    const r1 = await reconcile(u);
+    expect(r1).toMatchObject({ action: "created", accounts: 2, credentialsCreated: 4 });
+    const names = nodesOf(r1.workflowId).map((n) => n.name);
+    expect(names).toContain("IG container 17841000000007");
+    expect(names).toContain("Photo to 7001");
+    expect(names).toContain("Post to IG Parent (7001)");
+    expect(JSON.stringify([...fake.workflows.values()])).not.toContain("TOKEN-IG-PAGE");
+    expect([...fake.credentials.values()].filter((c) => c.data.value === "Bearer TOKEN-IG-PAGE")).toHaveLength(2);
+    const fbId = await accId(u, "7001");
+    await accounts.disconnectAccount(u.id, fbId); // also disconnects the IG account
+    const r2 = await reconcile(u);
+    expect(r2).toMatchObject({ accounts: 0, credentialsDeleted: 2 });
+    expect(nodesOf(r1.workflowId).some((n) => n.name.startsWith("IG "))).toBe(false);
+  });
 });
