@@ -15,8 +15,8 @@
 | Phase | Status |
 |---|---|
 | 1. Foundation | done (unverified: real Facebook login, hosted Supabase, n8n stack not deployed; see Phase 1 section) |
-| 2. Walking skeleton (FB text via hand-built workflow) | done (pending e2e: no real Facebook/n8n round trip yet; see Phase 2 section) |
-| 3. Provisioning (reconcile) | done (pending e2e on production; live n8n API behaviour verified, see Phase 3 section) |
+| 2. Walking skeleton (FB text) | done (verified in production 2026-12-11) |
+| 3. Provisioning (reconcile) | done (verified in production 2026-12-11) |
 | 4. Instagram + Threads | not started |
 | 5. Composer + media + Publish Now | not started |
 | 6. Scheduling | not started |
@@ -35,6 +35,7 @@ Mark each [x] when the user confirms. Phase 2 starts when all are done.
 - Record here (non-secret): Vercel domain = https://social.brewthings.dev, n8n domain = n8n.brewthings.dev, Threads separate app = no (same app as Page+IG)
 
 ## Log
+- 2026-12-11: **First real end-to-end publish succeeded**: Quick text post → dispatch → auto-provisioned n8n workflow → Facebook Page "Mãi là Chú Tư" (100286995133063) → result callback. Phase 2 + Phase 3 verified in production. Instagram not published yet: Phase 4 (Instagram requires media, so it is bundled with image upload). Phase 4 started next.
 - 2026-12-11: Setup finished: n8n owner account + API key created; N8N_BASE_URL/N8N_API_KEY in .env.local and Vercel; backup cron; GitHub `production` env secrets (VPS_*, var N8N_HOST) using deploy key `deploykey/n8n_deploy`; repo pushed. **Phase 2 started** (Sonnet agent).
 - 2026-12-11: **n8n is live at https://n8n.brewthings.dev** (VPS 61.28.228.68, pinned n8nio/n8n:1.123.106, Postgres, Caddy). Verified from outside: Let's Encrypt cert valid; `/webhook/*` public (404 on unknown path); editor, `/rest`, `/api/v1` return 401 behind Caddy basic auth. Remaining in step 5: n8n owner account, API key, authenticated `/api/v1` = 200 test, backup cron, N8N_BASE_URL/N8N_API_KEY in .env.local + Vercel, GitHub `production` env secrets for deploy-n8n (VPS_* + var N8N_HOST=n8n.brewthings.dev).
 - 2026-12-11: VPS = GreenNode `n8n-tests` (Ubuntu 22.04, HCM-1B). Public IP **61.28.228.68** (floating IP on internal interface); SSH port **234**, user `n8nadmin01`. Security groups: Default (234, 3490) + `n8n-inbound` (80, 443). The extra External Interface 61.28.228.97 does not route (unused; user may delete it to save cost). Docker being installed (setup step 5 in progress).
