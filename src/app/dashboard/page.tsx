@@ -50,7 +50,7 @@ export default async function DashboardPage() {
 
       <Grid>
         <Col span={5}>
-          <Section eyebrow="Queue" title="Upcoming scheduled" actions={<Button asChild variant="ghost" size="sm"><Link href="/dashboard/posts?status=scheduled">View all</Link></Button>}>
+          <Section eyebrow="Queue" title="Upcoming scheduled" actions={<><Button asChild variant="ghost" size="sm"><Link href="/dashboard/calendar">Calendar</Link></Button><Button asChild variant="ghost" size="sm"><Link href="/dashboard/posts?status=scheduled">View all</Link></Button></>}>
             {upcoming.data?.length ? (
               <ul className="divide-y divide-border border-y border-border">
                 {upcoming.data.map((p) => (
@@ -68,7 +68,7 @@ export default async function DashboardPage() {
           </Section>
         </Col>
         <Col span={7}>
-          <Section eyebrow="Log" title="Recent publishing attempts">
+          <Section eyebrow="Log" title="Recent publishing attempts" actions={<Button asChild variant="ghost" size="sm"><Link href="/dashboard/history">View all</Link></Button>}>
             {recent.data?.length ? (
               <Table>
                 <TableHeader>

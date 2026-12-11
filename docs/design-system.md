@@ -86,5 +86,11 @@ Unknown strings fall back to a neutral badge with the raw text. State is never c
 - Clickables get `cursor-pointer` (global base rule covers buttons, links, summaries, labels, checkboxes).
 - Dark mode: toggle in the user menu; use semantic tokens only (never raw hex in components).
 
-## Composer preview slot (step 2)
-`src/app/dashboard/posts/composer-preview.tsx` exports `ComposerPreview` (props `ComposerPreviewProps`: `caption`, `overrides`, `platforms`, `accounts`, `imageUrl`, `scheduledAtIso`). `composer.tsx` renders it in a sticky right column (`md:col-span-5`, inside the `<form>`, so previews must not contain submit buttons). It currently shows the effective caption per selected platform; replace its body with real per-platform previews.
+## Calendar grid
+`dashboard/calendar/calendar-view.tsx`. 7-column Monday-first grid built from 1px gridlines (no cards): `role=grid`, weekday heads in `type-eyebrow` on `surface-2`, adjacent-month days on `surface-2/50`, today = filled black square on the day number. Entries are compact one-line links (time, platform glyphs, title, left rule; red left rule only for failed; status also in sr-only text). Max 3 entries per day then "+N more". Below md the grid is replaced by an agenda list grouped by day with `StatusBadge`. Days are bucketed in the browser's time zone (`useSyncExternalStore`, UTC on server/hydration pass); pure helpers in `src/lib/calendar.ts`. Month nav is URL-driven (`?month=YYYY-MM`) with outline Prev / Today / Next buttons; the page CTA stays the single red "New post".
+
+## Composer previews
+`posts/composer-preview.tsx` (client, inside the composer `<form>`, buttons are `type="button"`). Platform switcher = `aria-pressed` button group (All + each selected platform; filled black when active). Each preview is a flat bordered article that sketches structure only, never platform branding: square initial avatar + account name (+N) + time, effective caption (override applied), image with platform aspect (Facebook full width, Instagram square crop, Threads compact 4:3 beside the avatar). A meter row shows characters vs limit and, for Instagram, hashtags vs 30. Exceeded = danger colour + icon + "(over the limit)" text. Limits: Threads 500 (emoji by byte size), Instagram 2200, Facebook 5000 (the app's own validation cap, stricter than Facebook's 63206). Helpers in `src/lib/preview.ts`. Empty state when no account is selected.
+
+## Key-value list
+Activity workflow status uses `<dl>` with `divide-y border-y` rows (200px label column on sm+, stacked on mobile).
