@@ -32,6 +32,6 @@ jobs:
         env:
           SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
       - name: Apply
-        run: pnpm supabase db push --remote="$SUPABASE_DB_URL"
+        run: pnpm supabase db push --remote="$SUPABASE_DB_URL" --yes
         env:
           SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
