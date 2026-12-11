@@ -42,7 +42,7 @@ Up to 10 ordered images/videos per post (carousels, Reels, Threads video, Facebo
 |---|---|
 | Backend: migration, upload/finalize API, media service, `validateMediaSet`, actions/drafts/schedule, dispatch payload | done 2026-12-11 (unit tests; migration applied to the LOCAL db only and exercised by hand) |
 | n8n template v4 (IG / Threads / Facebook shapes) | done; rendered JSON accepted + activated by the real n8n and expressions/pairing checked with `scripts/n8n-template-smoke.ts` (no real publishing) |
-| Composer UI (multi-select, reorder, video upload + duration, per-platform hints) | **pending** (next agent; the old single-image composer still works unchanged) |
+| Composer UI (multi-select + drag/drop, reorder, video upload + duration, live per-platform validation, carousel/grid/Reel previews, edit page + detail media strip) | done 2026-12-11 (lint, tsc, unit tests, build pass; helper tests in `tests/unit/media-items.test.ts`; **not exercised in a browser**, no login available) |
 | Migration `20261217000001_media_video.sql` | **needs `supabase db push` by the user** (CI "DB migrations" workflow also runs on push) |
 | Production verification | **needed**: real test posts for each shape (see steps below) |
 

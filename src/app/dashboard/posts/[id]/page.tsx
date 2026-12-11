@@ -9,6 +9,7 @@ import { PlatformLabel } from "@/components/platform-icon";
 import { Section } from "@/components/section";
 import { StatusBadge } from "@/components/status-badge";
 import { Button } from "@/components/ui/button";
+import { MediaStrip } from "./media-strip";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Input } from "@/components/ui/input";
 import { LocalTime } from "@/components/local-time";
@@ -32,14 +33,19 @@ export default async function Page({ params, searchParams }: { params: Promise<{
   const { data: post } = await supabase
     .from("posts")
     .select(
-      "id, caption, status, version, scheduled_at, created_at, published_at, post_media(storage_path, position), post_targets(id, platform, status, caption_override, last_error, platform_post_url, attempt_count, published_at, social_accounts(display_name, username), publish_attempts(id, started_at, finished_at, outcome, error, n8n_execution_id))",
+      "id, caption, status, version, scheduled_at, created_at, published_at, post_media(storage_path, position, media_type, duration_ms), post_targets(id, platform, status, caption_override, last_error, platform_post_url, attempt_count, published_at, social_accounts(display_name, username), publish_attempts(id, started_at, finished_at, outcome, error, n8n_execution_id))",
     )
     .eq("id", id)
     .maybeSingle();
   if (!post) notFound();
 
-  const first = [...post.post_media].sort((a, b) => a.position - b.position)[0];
-  const image = first ? (await supabase.storage.from("post-media").createSignedUrl(first.storage_path, 600)).data?.signedUrl : undefined;
+  const orderedMedia = [...post.post_media].sort((a, b) => a.position - b.position);
+  const { data: signedMedia } = orderedMedia.length ? await supabase.storage.from("post-media").createSignedUrls(orderedMedia.map((m) => m.storage_path), 600) : { data: [] };
+  const mediaUrl = new Map((signedMedia ?? []).map((x) => [x.path, x.signedUrl]));
+  const mediaStrip = orderedMedia.flatMap((m) => {
+    const url = mediaUrl.get(m.storage_path);
+    return url ? [{ url, type: m.media_type === "video" ? ("video" as const) : ("image" as const), durationMs: m.duration_ms }] : [];
+  });
   const status = post.status as PostStatus;
   const targets = [...post.post_targets].sort((a, b) => a.platform.localeCompare(b.platform));
   const statuses = targets.map((t) => t.status as TargetStatus);
@@ -76,11 +82,8 @@ export default async function Page({ params, searchParams }: { params: Promise<{
       <Grid>
         <Col span={8} className="space-y-10">
           <Section eyebrow="Content" title="Caption and media">
-            <div className="flex flex-col gap-4 border-y border-border py-5 sm:flex-row sm:items-start">
-              {image && (
-                // eslint-disable-next-line @next/next/no-img-element
-                <img src={image} alt="Post image" className="max-h-56 w-fit max-w-full rounded-sm border border-border" />
-              )}
+            <div className="space-y-4 border-y border-border py-5">
+              {mediaStrip.length > 0 && <MediaStrip items={mediaStrip} />}
               <p className="min-w-0 text-[15px] leading-relaxed whitespace-pre-wrap">{post.caption || "(no caption)"}</p>
             </div>
           </Section>

@@ -1,24 +1,24 @@
 "use client";
 
 import Link from "next/link";
-import { ImagePlus, Plug, X } from "lucide-react";
+import { Plug } from "lucide-react";
 import { EmptyState } from "@/components/empty-state";
-import { useActionState, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { useActionState, useId, useMemo, useState, useSyncExternalStore } from "react";
 import { Notice } from "@/components/notice";
 import { PlatformIcon } from "@/components/platform-icon";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
-import { prepareImage, type PreparedImage } from "@/lib/media/client-image";
-import { createClient } from "@/lib/supabase/client";
+import { groupIssues } from "@/lib/media/items";
 import { countHashtags, GENERIC_CAPTION_MAX, INSTAGRAM_CAPTION_MAX, INSTAGRAM_HASHTAG_MAX, THREADS_TEXT_MAX, threadsLength } from "@/lib/validation/caption";
 import { effectiveCaption, PLATFORMS, validateComposer, validateDraft, type Overrides, type Platform } from "@/lib/validation/composer";
 import { formatLocal } from "@/lib/posts/format";
-import { checkInstagramAspect } from "@/lib/validation/media";
+import { mediaIssueMessages, validateMediaSet } from "@/lib/validation/media-set";
 import { localInputToIso, toLocalInput, validateScheduleTime } from "@/lib/validation/schedule";
 import { composerAction, type ComposerState } from "./actions";
 import { ComposerPreview } from "./composer-preview";
+import { InitialMedia, MediaManager, readyEntries, toSetItems, useMediaEntries } from "./media-manager";
 
 export interface ComposerAccount {
   id: string;
@@ -32,22 +32,12 @@ export interface ComposerInitial {
   caption: string;
   overrides: Overrides;
   accountIds: string[];
-  media: { id: string; url: string; width: number | null; height: number | null } | null;
+  /** Ordered attached media. */
+  media: InitialMedia[];
   /** UTC ISO instant when editing a scheduled post, else null. */
   scheduledAt?: string | null;
 }
 
-interface Uploaded {
-  mediaId: string;
-  previewUrl: string;
-  ratioError: string | null;
-  /** Already attached to this draft: removing it only detaches on save (the server deletes the object then). */
-  attached: boolean;
-}
-interface Pending {
-  file: File;
-  prepared: PreparedImage;
-}
 
 const subscribe = () => () => {};
 
@@ -78,15 +68,6 @@ export function Composer({ accounts, initial, initialError }: { accounts: Compos
   const [overrides, setOverrides] = useState<Overrides>(initial?.overrides ?? {});
   const [openOverrides, setOpenOverrides] = useState<Platform[]>(PLATFORMS.filter((p) => initial?.overrides[p]));
   const [selected, setSelected] = useState<string[]>(initial?.accountIds ?? (accounts.length === 1 ? [accounts[0].id] : []));
-  const [media, setMedia] = useState<Uploaded | null>(
-    initial?.media
-      ? { mediaId: initial.media.id, previewUrl: initial.media.url, attached: true, ratioError: initial.media.width && initial.media.height ? checkInstagramAspect(initial.media.width, initial.media.height) : null }
-      : null,
-  );
-  const [needsFix, setNeedsFix] = useState<Pending | null>(null);
-  const [busy, setBusy] = useState(false);
-  const [imageError, setImageError] = useState<string | null>(null);
-  const fileRef = useRef<HTMLInputElement>(null);
   // Schedule: the picker works in the browser's local time; the UTC instant + IANA zone are attached at submit.
   const hydrated = useSyncExternalStore(subscribe, () => true, () => false); // false on the server + hydration pass: no zone-dependent markup
   const [picked, setPicked] = useState<string | null>(null);
@@ -101,51 +82,22 @@ export function Composer({ accounts, initial, initialError }: { accounts: Compos
 
   const platforms = useMemo(() => [...new Set(accounts.filter((a) => selected.includes(a.id)).map((a) => a.platform))], [accounts, selected]);
   const igSelected = platforms.includes("instagram");
-  const publishErrors = [...validateComposer({ caption, overrides, hasImage: !!media, platforms }), ...(igSelected && media?.ratioError ? [media.ratioError] : [])];
-  const draftErrors = validateDraft({ caption, hasImage: !!media, accountCount: selected.length });
-  const touched = caption.length > 0 || !!media || selected.length > 0;
+  const manager = useMediaEntries(initial?.media, igSelected);
+  const ready = readyEntries(manager.entries);
+  const hasMedia = ready.length > 0;
+  const mediaIssues = useMemo(() => validateMediaSet(toSetItems(manager.entries), platforms), [manager.entries, platforms]);
+  const brokenCount = manager.entries.filter((e) => e.status === "error" || e.status === "fix").length;
+  const brokenMessage = brokenCount ? `${brokenCount} item${brokenCount === 1 ? " has" : "s have"} a problem: retry, fix or remove ${brokenCount === 1 ? "it" : "them"}.` : null;
+  const mediaBlocking = [...mediaIssueMessages(mediaIssues), ...(brokenMessage ? [brokenMessage] : [])];
+  const issueGroups = [...groupIssues(mediaIssues), ...(brokenMessage ? [{ label: "Upload", messages: [brokenMessage] }] : [])];
+  const mediaIssuesId = useId();
+  const composerErrors = validateComposer({ caption, overrides, hasImage: hasMedia, platforms });
+  const publishErrors = [...composerErrors, ...mediaBlocking];
+  const draftErrors = validateDraft({ caption, hasImage: hasMedia, accountCount: selected.length });
+  const touched = caption.length > 0 || manager.entries.length > 0 || selected.length > 0;
+  const previewMedia = ready.map((e) => ({ type: e.kind, url: e.previewUrl, durationMs: e.durationMs }));
 
   if (accounts.length === 0) return <EmptyState icon={Plug} title="No connected accounts" description="Connect an active Facebook Page, Instagram or Threads account before composing a post." action={<Button asChild variant="outline"><Link href="/dashboard/social-accounts">Go to Accounts</Link></Button>} />;
-
-  async function upload(p: PreparedImage) {
-    const res = await fetch("/api/media/upload-url", { method: "POST" });
-    if (!res.ok) throw new Error("Could not prepare the upload");
-    const { path, token } = (await res.json()) as { path: string; token: string };
-    const { error } = await createClient().storage.from("post-media").uploadToSignedUrl(path, token, p.blob, { contentType: "image/jpeg" });
-    if (error) throw new Error("Upload failed. Please try again.");
-    const fin = await fetch("/api/media/finalize", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ path, width: p.width, height: p.height }) });
-    const body = (await fin.json().catch(() => ({}))) as { id?: string; error?: string };
-    if (!fin.ok || !body.id) throw new Error(body.error ?? "Could not save the image");
-    setMedia({ mediaId: body.id, previewUrl: URL.createObjectURL(p.blob), ratioError: p.ratioError, attached: false });
-  }
-
-  async function handleFile(file: File, pad: boolean) {
-    setBusy(true);
-    setImageError(null);
-    setNeedsFix(null);
-    try {
-      const prepared = await prepareImage(file, { pad });
-      if (prepared.ratioError && !pad && igSelected) {
-        setNeedsFix({ file, prepared });
-        return;
-      }
-      await upload(prepared);
-    } catch (e) {
-      setImageError(e instanceof Error ? e.message : "Could not process the image");
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  async function removeMedia() {
-    const m = media;
-    setMedia(null);
-    if (fileRef.current) fileRef.current.value = "";
-    if (m && !m.attached) {
-      URL.revokeObjectURL(m.previewUrl);
-      await fetch(`/api/media/${m.mediaId}`, { method: "DELETE" }).catch(() => undefined);
-    }
-  }
 
   const toggleOverride = (p: Platform) => {
     if (openOverrides.includes(p)) {
@@ -154,7 +106,7 @@ export function Composer({ accounts, initial, initialError }: { accounts: Compos
     } else setOpenOverrides((o) => [...o, p]);
   };
 
-  const busyAll = pending || busy;
+  const busyAll = pending || manager.busy;
   return (
     <form action={action} className="grid grid-cols-1 gap-x-6 gap-y-10 md:grid-cols-12">
       {initial && <input type="hidden" name="post_id" value={initial.postId} />}
@@ -192,35 +144,7 @@ export function Composer({ accounts, initial, initialError }: { accounts: Compos
           )}
           {PLATFORMS.map((p) => <input key={p} type="hidden" name={`override_${p}`} value={platforms.includes(p) && openOverrides.includes(p) ? (overrides[p] ?? "") : ""} />)}
 
-          <div className="space-y-2">
-            <p className="type-label">Image <span className="font-normal text-muted-foreground">(optional for Facebook and Threads, required for Instagram)</span></p>
-            {media ? (
-              <div className="flex items-start gap-3">
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img src={media.previewUrl} alt="Selected image preview" className="max-h-40 rounded-sm border border-border" />
-                <Button type="button" variant="outline" size="sm" onClick={removeMedia}><X /> Remove</Button>
-              </div>
-            ) : (
-              <div className="space-y-2">
-                <input ref={fileRef} type="file" accept="image/*" className="hidden" id="composer-image" disabled={busy} onChange={(e) => { const f = e.target.files?.[0]; if (f) void handleFile(f, false); }} />
-                <Button type="button" variant="outline" disabled={busy} onClick={() => fileRef.current?.click()}>
-                  <ImagePlus /> {busy ? "Processing…" : "Choose image"}
-                </Button>
-                <p className="type-meta">Converted to JPEG in your browser, longest side 1440 px, max 8 MB. Instagram feed ratio: 4:5 to 1.91:1.</p>
-              </div>
-            )}
-            {needsFix && (
-              <div role="alert" className="space-y-3 border border-danger p-3 text-sm">
-                <p className="text-danger">{needsFix.prepared.ratioError}</p>
-                <div className="flex gap-2">
-                  <Button type="button" size="sm" onClick={() => void handleFile(needsFix.file, true)}>Pad with white to fit</Button>
-                  <Button type="button" size="sm" variant="outline" onClick={() => { setNeedsFix(null); if (fileRef.current) fileRef.current.value = ""; }}>Cancel</Button>
-                </div>
-              </div>
-            )}
-            {imageError && <Notice tone="error">{imageError}</Notice>}
-            <input type="hidden" name="media_id" value={media?.mediaId ?? ""} />
-          </div>
+          <MediaManager manager={manager} issues={issueGroups} issuesId={mediaIssuesId} />
         </section>
 
         <section className="space-y-4" aria-label="Channels">
@@ -264,15 +188,15 @@ export function Composer({ accounts, initial, initialError }: { accounts: Compos
         </section>
 
         <section className="space-y-4" aria-label="Submit">
-          {touched && publishErrors.length > 0 && (
+          {touched && composerErrors.length > 0 && (
             <Notice tone="error">
-              <ul className="space-y-1">{publishErrors.map((e) => <li key={e}>{e}</li>)}</ul>
+              <ul className="space-y-1">{composerErrors.map((e) => <li key={e}>{e}</li>)}</ul>
             </Notice>
           )}
           {(state.error || initialError) && <Notice tone="error">{state.error ?? initialError}</Notice>}
           <div className="flex flex-wrap gap-2 border-t border-border pt-5">
-            <Button type="submit" name="intent" value="publish" variant="accent" disabled={busyAll || publishErrors.length > 0 || selected.length === 0}>{pending ? "Working…" : "Publish now"}</Button>
-            <Button type="submit" name="intent" value="schedule" disabled={busyAll || publishErrors.length > 0 || selected.length === 0 || !scheduleIso || !!pickedError}>{pending ? "Working…" : initial?.scheduledAt ? "Save and keep scheduled" : "Schedule"}</Button>
+            <Button type="submit" name="intent" value="publish" variant="accent" aria-describedby={mediaBlocking.length ? mediaIssuesId : undefined} disabled={busyAll || publishErrors.length > 0 || selected.length === 0}>{pending ? "Working…" : "Publish now"}</Button>
+            <Button type="submit" name="intent" value="schedule" aria-describedby={mediaBlocking.length ? mediaIssuesId : undefined} disabled={busyAll || publishErrors.length > 0 || selected.length === 0 || !scheduleIso || !!pickedError}>{pending ? "Working…" : initial?.scheduledAt ? "Save and keep scheduled" : "Schedule"}</Button>
             <Button type="submit" name="intent" value="draft" variant="outline" disabled={busyAll || draftErrors.length > 0}>{pending ? "Saving…" : "Save as draft"}</Button>
           </div>
           {initial && <p className="type-meta">{initial.scheduledAt ? "Editing a scheduled post. Save as draft unschedules it. " : "Editing a draft. "}If it was changed in another tab, or publishing already started, saving is refused so nothing is overwritten.</p>}
@@ -287,7 +211,7 @@ export function Composer({ accounts, initial, initialError }: { accounts: Compos
             overrides={overrides}
             platforms={platforms}
             accounts={accounts.filter((a) => selected.includes(a.id))}
-            imageUrl={media?.previewUrl ?? null}
+            media={previewMedia}
             scheduledAtIso={scheduleIso && !pickedError ? scheduleIso : null}
           />
         </div>
