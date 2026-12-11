@@ -34,6 +34,7 @@ const DEFS: Record<string, Def> = {
   disconnected: { label: "Disconnected", Icon: Ban, tone: "neutral" },
   // Publishing setup states
   ready: { label: "Ready", Icon: CircleCheck, tone: "success" },
+  stale: { label: "Stale", Icon: CircleX, tone: "danger" },
   setting_up: { label: "Setting up", Icon: Loader, tone: "warning", spin: true },
 };
 

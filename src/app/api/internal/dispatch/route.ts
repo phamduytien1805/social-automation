@@ -3,6 +3,8 @@ import { getServerEnv } from "@/lib/env.server";
 import { isCronAuthorized } from "@/services/publishing/cron-auth";
 import { runDispatchCycle } from "@/services/publishing/dispatch-due";
 import { log } from "@/lib/log";
+import { redactString } from "@/lib/redact";
+import { recordDispatcherHeartbeat } from "@/services/publishing/scheduler-health";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -15,9 +17,12 @@ export async function POST(request: Request) {
   const env = getServerEnv();
   if (!isCronAuthorized(request, [env.INTERNAL_API_SECRET, env.CRON_SECRET])) return NextResponse.json({ error: "unauthorized" }, { status: 401 });
   try {
-    return NextResponse.json({ ok: true, ...(await runDispatchCycle()) });
+    const summary = await runDispatchCycle();
+    await recordDispatcherHeartbeat(true); // a cycle that ran to completion; individual dispatch failures are in the summary
+    return NextResponse.json({ ok: true, ...summary });
   } catch (e) {
     log.error("[dispatch] failed:", e instanceof Error ? e.message : "unknown");
+    await recordDispatcherHeartbeat(false, redactString(e instanceof Error ? e.message : "unknown error"));
     return NextResponse.json({ error: "internal error" }, { status: 500 });
   }
 }

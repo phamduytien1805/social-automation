@@ -213,6 +213,20 @@ isOneToOne: true
                   Relationships: [
                     
                   ]
+                },"system_heartbeats": {
+                  Row: {
+                    "last_error": string | null,"last_error_at": string | null,"last_ok_at": string | null,"name": string,"updated_at": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "last_error"?: string | null,"last_error_at"?: string | null,"last_ok_at"?: string | null,"name": string,"updated_at"?: string
+                  }
+                  Update: {
+                    "last_error"?: string | null,"last_error_at"?: string | null,"last_ok_at"?: string | null,"name"?: string,"updated_at"?: string
+                  }
+                  Relationships: [
+                    
+                  ]
                 },"user_config": {
                   Row: {
                     "config": NonNullable<Json>,"created_at": string,"updated_at": string,"user_id": string
@@ -278,6 +292,9 @@ isOneToOne: true
 "recompute_post_status":
 { Args: { "p_post_id": string }; Returns: string
                            },
+"record_heartbeat":
+{ Args: { "p_error"?: string,"p_name": string,"p_ok": boolean }; Returns: undefined
+                           },
 "reject_password_sessions":
 { Args: { "event": Json }; Returns: Json
                            },
@@ -289,24 +306,28 @@ isOneToOne: true
               "target_id": string
             }[]
                            },
-"set_post_media":
-{ Args: { "p_media_ids": (string)[],"p_post_id": string,"p_user_id": string }; Returns: {
-              "ok": boolean,"removed_paths": (string)[]
-            }[]
-                           },
 "save_draft":
 { Args: { "p_account_ids": (string)[],"p_caption": string,"p_expected_version": number,"p_media_id": string,"p_overrides": Json,"p_post_id": string,"p_user_id": string }; Returns: {
               "new_version": number,"removed_paths": (string)[],"result": string
             }[]
                            },
 "save_post":
-{ Args: { "p_account_ids": (string)[],"p_caption": string,"p_due_at"?: string,"p_expected_version": number,"p_media_ids": (string)[],"p_mode": string,"p_overrides": Json,"p_post_id": string,"p_timezone"?: string,"p_user_id": string } | { "p_account_ids": (string)[],"p_caption": string,"p_due_at"?: string,"p_expected_version": number,"p_media_id": string,"p_mode": string,"p_overrides": Json,"p_post_id": string,"p_timezone"?: string,"p_user_id": string }; Returns: {
+{ Args: { "p_account_ids": (string)[],"p_caption": string,"p_due_at"?: string,"p_expected_version": number,"p_media_id": string,"p_mode": string,"p_overrides": Json,"p_post_id": string,"p_timezone"?: string,"p_user_id": string }; Returns: {
+              "new_version": number,"removed_paths": (string)[],"result": string
+            }[]
+                           } |
+{ Args: { "p_account_ids": (string)[],"p_caption": string,"p_due_at"?: string,"p_expected_version": number,"p_media_ids": (string)[],"p_mode": string,"p_overrides": Json,"p_post_id": string,"p_timezone"?: string,"p_user_id": string }; Returns: {
               "new_version": number,"removed_paths": (string)[],"result": string
             }[]
                            },
 "schedule_post":
 { Args: { "p_due_at": string,"p_expected_version": number,"p_post_id": string,"p_timezone"?: string,"p_user_id": string }; Returns: {
               "new_version": number,"result": string
+            }[]
+                           },
+"set_post_media":
+{ Args: { "p_media_ids": (string)[],"p_post_id": string,"p_user_id": string }; Returns: {
+              "ok": boolean,"removed_paths": (string)[]
             }[]
                            },
 "sweep_stuck_targets":

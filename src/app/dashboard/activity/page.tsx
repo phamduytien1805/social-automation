@@ -13,6 +13,7 @@ import { snippet } from "@/lib/posts/format";
 import { redactString } from "@/lib/redact";
 import { createClient } from "@/lib/supabase/server";
 import { TEMPLATE_VERSION } from "@/services/n8n/template";
+import { getSchedulerHealth } from "@/services/publishing/scheduler-health";
 import { loadWorkflowStatus } from "./load-workflow";
 
 export const dynamic = "force-dynamic";
@@ -29,8 +30,9 @@ function KV({ label, children }: { label: string; children: React.ReactNode }) {
 export default async function Page() {
   const supabase = await createClient();
   const { data: { user } } = await supabase.auth.getUser();
-  const [workflow, accounts, attempts, created, changed] = await Promise.all([
+  const [workflow, scheduler, accounts, attempts, created, changed] = await Promise.all([
     user ? loadWorkflowStatus(user.id).catch(() => null) : Promise.resolve(null),
+    getSchedulerHealth().catch(() => null),
     supabase.from("social_accounts").select("id, platform, display_name, platform_account_id, status, token_expires_at, last_checked_at").order("platform"),
     supabase.from("publish_attempts")
       .select("id, outcome, started_at, finished_at, error, post_targets(platform, post_id, posts(id, title, caption), social_accounts(display_name, platform_account_id))")
@@ -70,8 +72,25 @@ export default async function Page() {
             <dl className="divide-y divide-border border-y border-border">
               <KV label="Setup state"><StatusBadge status={workflow.setup.state === "failed" ? "failed" : workflow.setup.state} /></KV>
               <KV label="Template version"><span className="tabular">{workflow.templateVersion ?? "-"}</span>{workflow.templateVersion !== null && workflow.templateVersion !== TEMPLATE_VERSION && <span className="type-meta"> (current is {TEMPLATE_VERSION}, will update on next reconcile)</span>}</KV>
+              <KV label="Scheduler">
+                {scheduler ? (
+                  <span className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                    <StatusBadge status={scheduler.stale ? "stale" : "ready"} />
+                    <span className="type-meta">{scheduler.lastOkAt ? <>Last successful dispatch cycle <LocalTime iso={scheduler.lastOkAt} /></> : "No dispatch cycle recorded yet"}</span>
+                  </span>
+                ) : (
+                  <span className="text-muted-foreground">Unavailable</span>
+                )}
+              </KV>
               <KV label="Last reconciled">{workflow.lastReconciledAt ? <LocalTime iso={workflow.lastReconciledAt} /> : <span className="text-muted-foreground">Never</span>}</KV>
             </dl>
+            {scheduler?.stale && (
+              <Notice tone="error">
+                <p className="font-medium">Scheduled posts may not be publishing</p>
+                <p>No successful dispatch cycle in the last 5 minutes. Likely causes: the Supabase Vault secrets <code>dispatch_url</code> / <code>dispatch_secret</code> are missing or wrong, the pg_cron job <code>dispatch-due-posts</code> is not running, or the Vault secret does not match <code>CRON_SECRET</code> in Vercel.</p>
+                {scheduler.lastError && <p className="break-words">Last error: {redactString(scheduler.lastError)}</p>}
+              </Notice>
+            )}
             {workflow.lastReconcileError && <Notice tone="error"><p className="font-medium">Last reconcile error</p><p className="break-words">{redactString(workflow.lastReconcileError)}</p></Notice>}
           </div>
         ) : (
