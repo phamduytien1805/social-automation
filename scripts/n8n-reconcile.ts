@@ -15,6 +15,7 @@ import { safeErrorMessage } from "../src/lib/redact";
 import { config as loadEnv } from "dotenv";
 import { createClient } from "@supabase/supabase-js";
 import { parsePublicEnv, parseServerEnv } from "../src/lib/env";
+import { keyringFromEnv } from "../src/lib/security/keyring";
 import { createSecretBox } from "../src/lib/security/secret-box";
 import { createN8nClient } from "../src/services/n8n/n8n-client";
 import { reconcileWorkflowWith } from "../src/services/n8n/reconcile-core";
@@ -40,10 +41,7 @@ async function main() {
   console.log(`n8n target:      ${new URL(env.N8N_BASE_URL).host}`);
   console.log(`app base URL:    ${new URL(env.APP_BASE_URL).origin} (embedded in the workflows)`);
 
-  const box = createSecretBox({
-    currentVersion: env.TOKEN_ENCRYPTION_KEY_VERSION,
-    keys: { [env.TOKEN_ENCRYPTION_KEY_VERSION]: Buffer.from(env.TOKEN_ENCRYPTION_KEY, "base64") },
-  });
+  const box = createSecretBox(keyringFromEnv(process.env));
   const n8n = createN8nClient({
     baseUrl: env.N8N_BASE_URL,
     apiKey: env.N8N_API_KEY,
@@ -73,7 +71,7 @@ async function main() {
   for (const u of users) {
     try {
       const r = await reconcileWorkflowWith(
-        { db, n8n, box, appBaseUrl: env.APP_BASE_URL, graphVersion: env.META_GRAPH_VERSION, keyVersion: env.TOKEN_ENCRYPTION_KEY_VERSION },
+        { db, n8n, box, appBaseUrl: env.APP_BASE_URL, graphVersion: env.META_GRAPH_VERSION, keyVersion: env.TOKEN_ENCRYPTION_KEY_VERSION, retiredGraceMs: env.N8N_RETIRED_CREDENTIAL_GRACE_SECONDS * 1000 },
         u.id,
         { force: flag("force"), rotateSecrets: flag("rotate-secrets") },
       );

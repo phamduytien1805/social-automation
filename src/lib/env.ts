@@ -47,7 +47,7 @@ export const serverEnvSchema = z.object({
   // Needed when the Meta app is a Business-type app (Page/Instagram use cases) that rejects plain scopes.
   META_LOGIN_CONFIG_ID: optionalString,
   // Facebook Login for Business Configuration ID for the PAGE-CONNECT flow (user access token;
-  // pages_show_list, pages_read_engagement, pages_manage_posts, business_management, instagram_*).
+  // pages_show_list, pages_read_engagement, pages_manage_posts, publish_video, business_management, instagram_*).
   // When unset the connect flow falls back to a plain `scope` parameter.
   META_CONNECT_CONFIG_ID: optionalString,
   META_GRAPH_VERSION: z.preprocess(emptyToUndefined, z.string().regex(/^v\d+\.\d+$/, "like v25.0").default("v25.0")),
@@ -59,6 +59,8 @@ export const serverEnvSchema = z.object({
   // Caddy basic auth in front of everything except /webhook/* (API calls need both it and the API key)
   N8N_BASIC_AUTH_USER: optionalString,
   N8N_BASIC_AUTH_PASSWORD: optionalString,
+  // How long a replaced/removed n8n credential is kept before deletion (in-flight executions may still use it). Default 900 s.
+  N8N_RETIRED_CREDENTIAL_GRACE_SECONDS: z.preprocess(emptyToUndefined, z.coerce.number().int().min(0).default(900)),
   // Shared secret for pg_cron -> /api/internal/dispatch (Phase 2 / 6)
   INTERNAL_API_SECRET: optionalString,
   // Vercel Cron sends `Authorization: Bearer $CRON_SECRET` to /api/internal/cron/*; INTERNAL_API_SECRET is accepted too.

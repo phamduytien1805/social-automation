@@ -55,7 +55,7 @@ async function main() {
   const keyB64 = randomBytes(32).toString("base64");
   const box = createSecretBox({ currentVersion: 1, keys: { 1: Buffer.from(keyB64, "base64") } });
   const db = createClient<Database>(LOCAL_URL, LOCAL_SERVICE_KEY, { auth: { autoRefreshToken: false, persistSession: false } });
-  const deps = { db, n8n, box, appBaseUrl: "https://example.invalid", graphVersion: "v25.0", keyVersion: 1, namePrefix: "zz-test", lockWaitMs: 15_000 };
+  const deps = { db, n8n, box, appBaseUrl: "https://example.invalid", graphVersion: "v25.0", keyVersion: 1, namePrefix: "zz-test", lockWaitMs: 15_000, retiredGraceMs: 0 };
 
   const { data: u, error: uErr } = await db.auth.admin.createUser({ email: `zz-test-${randomUUID()}@example.test`, email_confirm: true });
   if (uErr || !u.user) throw new Error("could not create local test user");

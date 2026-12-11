@@ -1,5 +1,6 @@
 import "server-only";
 import { getServerEnv } from "@/lib/env.server";
+import { keyringFromEnv } from "@/lib/security/keyring";
 import { createSecretBox } from "@/lib/security/secret-box";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { getN8nClient } from "./get-client";
@@ -18,12 +19,9 @@ export async function reconcileWorkflow(userId: string, opts?: ReconcileOptions)
   } catch (e) {
     throw new ReconcileError(e instanceof Error ? e.message : "n8n is not configured", "config");
   }
-  const box = createSecretBox({
-    currentVersion: env.TOKEN_ENCRYPTION_KEY_VERSION,
-    keys: { [env.TOKEN_ENCRYPTION_KEY_VERSION]: Buffer.from(env.TOKEN_ENCRYPTION_KEY, "base64") },
-  });
+  const box = createSecretBox(keyringFromEnv(process.env));
   return reconcileWorkflowWith(
-    { db: createAdminClient(), n8n, box, appBaseUrl: env.APP_BASE_URL, graphVersion: env.META_GRAPH_VERSION, keyVersion: env.TOKEN_ENCRYPTION_KEY_VERSION },
+    { db: createAdminClient(), n8n, box, appBaseUrl: env.APP_BASE_URL, graphVersion: env.META_GRAPH_VERSION, keyVersion: env.TOKEN_ENCRYPTION_KEY_VERSION, retiredGraceMs: env.N8N_RETIRED_CREDENTIAL_GRACE_SECONDS * 1000 },
     userId,
     opts,
   );

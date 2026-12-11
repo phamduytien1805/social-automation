@@ -38,6 +38,14 @@ export interface ReconcileDeps {
   namePrefix?: string;
   /** Max time to wait for another reconcile of the same user to finish. Default 30 s. */
   lockWaitMs?: number;
+  /**
+   * A credential replaced/removed by a reconcile is only deleted from n8n once it has been retired this long (default
+   * 15 min, > the longest publish execution of ~5 min polling), so in-flight executions that still reference it keep
+   * working. Deletion happens on the first reconcile after the grace period. Tests may pass 0.
+   */
+  retiredGraceMs?: number;
+  /** Clock override (tests). */
+  now?: () => number;
   /** Lease length; a crashed reconcile frees the lock after this. Default 120 s. */
   lockTtlSeconds?: number;
 }
@@ -59,6 +67,19 @@ export interface ReconcileResult {
   credentialsDeleted: number;
   warnings: string[];
 }
+
+export const DEFAULT_RETIRED_GRACE_MS = 15 * 60_000;
+
+/**
+ * `retired_credential_ids` stores `<n8nId>@<retiredAtEpochMs>` (no schema change). A bare id (legacy, written before the
+ * grace period existed) counts as retired long ago. n8n ids never contain "@".
+ */
+export function parseRetired(entry: string): { id: string; retiredAt: number } {
+  const i = entry.lastIndexOf("@");
+  const at = i > 0 ? Number(entry.slice(i + 1)) : NaN;
+  return i > 0 && Number.isFinite(at) ? { id: entry.slice(0, i), retiredAt: at } : { id: entry, retiredAt: 0 };
+}
+export const formatRetired = (id: string, retiredAt: number) => `${id}@${retiredAt}`;
 
 const SAFE_ID = /^[A-Za-z0-9_-]{1,64}$/;
 const fingerprint = (v: string) => createHash("sha256").update(v).digest("hex");
@@ -114,9 +135,11 @@ async function run(deps: ReconcileDeps, userId: string, opts: ReconcileOptions, 
     const { error } = await db.from("n8n_workflows").update({ webhook_path: webhookPath }).eq("user_id", userId);
     if (error) dbFail("save webhook path", error);
   }
+  const nowMs = () => (deps.now ?? Date.now)();
   let retired: string[] = [...wfRow.retired_credential_ids];
   const retire = async (...ids: string[]) => {
-    retired = [...new Set([...retired, ...ids])];
+    const known = new Set(retired.map((e) => parseRetired(e).id));
+    retired = [...retired, ...ids.filter((i) => !known.has(i)).map((i) => formatRetired(i, nowMs()))];
     const { error } = await db.from("n8n_workflows").update({ retired_credential_ids: retired }).eq("user_id", userId);
     if (error) dbFail("record retired credentials", error);
   };
@@ -278,16 +301,26 @@ async function run(deps: ReconcileDeps, userId: string, opts: ReconcileOptions, 
   if (saveErr) dbFail("save reconcile state", saveErr);
 
   // --- delete retired credentials (the workflow no longer references them) ----------------------
+  // Only credentials retired longer than the grace period are deleted; younger ones wait for the next reconcile.
+  const graceMs = deps.retiredGraceMs ?? DEFAULT_RETIRED_GRACE_MS;
   const stillRetired: string[] = [];
-  for (const id of retired) {
+  let deferred = 0;
+  for (const entry of retired) {
+    const { id, retiredAt } = parseRetired(entry);
+    if (nowMs() - retiredAt < graceMs) {
+      stillRetired.push(entry);
+      deferred++;
+      continue;
+    }
     try {
       await n8n.deleteCredential(id);
       deleted++;
     } catch (e) {
-      stillRetired.push(id);
+      stillRetired.push(entry);
       warnings.push(`Could not delete old credential ${id}: ${e instanceof Error ? e.message : "error"}`);
     }
   }
+  if (deferred) warnings.push(`${deferred} replaced credential(s) will be deleted by a later reconcile (grace period for in-flight runs)`);
   if (retired.length) {
     const { error } = await db.from("n8n_workflows").update({ retired_credential_ids: stillRetired }).eq("user_id", userId);
     if (error) dbFail("clear retired credentials", error);
