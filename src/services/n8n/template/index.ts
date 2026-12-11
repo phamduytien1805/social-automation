@@ -1,0 +1,90 @@
+/**
+ * Renders a user's complete n8n workflow from code (architecture C1). Pure and deterministic: the same input
+ * always yields byte-identical JSON, so `renderedHash` can be compared to skip no-op updates.
+ *
+ * Webhook -> Load job -> Split targets -> Route by account (Switch, one output per connected account)
+ *   -> "Post to <Page>" -> Report result;   Switch fallback -> Report no credential.
+ * With zero accounts the Switch is dropped: Split targets -> Report no credential.
+ */
+import { loadJobNode, NODE, noCredentialNode, reportResultNode, splitNode, webhookNode, type N8nNode } from "./base";
+import { facebookPostNode, facebookSwitchRule, postNodeName, type FacebookAccount } from "./facebook";
+import { canonicalJson, sha256, stableId } from "./ids";
+
+export const TEMPLATE_VERSION = 1;
+export type { FacebookAccount };
+export type RenderAccount = FacebookAccount;
+
+export interface RenderInput {
+  templateVersion: number;
+  appBaseUrl: string;
+  graphVersion: string;
+  webhookPath: string;
+  webhookCredId: string;
+  callbackCredId: string;
+  accounts: RenderAccount[];
+  /** Display name of the workflow in n8n. */
+  workflowName?: string;
+}
+
+export interface RenderedWorkflow {
+  name: string;
+  nodes: N8nNode[];
+  connections: Record<string, { main: { node: string; type: "main"; index: number }[][] }>;
+  settings: { executionOrder: "v1" };
+}
+
+const link = (node: string) => ({ node, type: "main" as const, index: 0 });
+
+export function renderWorkflow(input: RenderInput): RenderedWorkflow {
+  const base = input.appBaseUrl.replace(/\/+$/, "");
+  // Deterministic order independent of the caller's ordering.
+  const accounts = [...input.accounts].sort((a, b) => (a.socialAccountId < b.socialAccountId ? -1 : a.socialAccountId > b.socialAccountId ? 1 : 0));
+  const n = accounts.length;
+  const colX = 880;
+  const rowY = (i: number) => i * 160;
+
+  const nodes: N8nNode[] = [
+    webhookNode(input.webhookPath, input.webhookCredId),
+    loadJobNode(base, input.callbackCredId),
+    splitNode(),
+  ];
+  const connections: RenderedWorkflow["connections"] = {
+    [NODE.webhook]: { main: [[link(NODE.loadJob)]] },
+    [NODE.loadJob]: { main: [[link(NODE.split)]] },
+  };
+
+  if (n === 0) {
+    nodes.push(noCredentialNode(base, input.callbackCredId, [660, 0]));
+    connections[NODE.split] = { main: [[link(NODE.noCredential)]] };
+  } else {
+    nodes.push({
+      id: stableId("node:route"),
+      name: NODE.route,
+      type: "n8n-nodes-base.switch",
+      typeVersion: 3,
+      position: [660, 0],
+      parameters: { rules: { values: accounts.map(facebookSwitchRule) }, options: { fallbackOutput: "extra" } },
+    });
+    connections[NODE.split] = { main: [[link(NODE.route)]] };
+    const outputs: ReturnType<typeof link>[][] = [];
+    accounts.forEach((a, i) => {
+      nodes.push(facebookPostNode(a, input.graphVersion, [colX, rowY(i)]));
+      outputs.push([link(postNodeName(a))]);
+      connections[postNodeName(a)] = { main: [[link(NODE.report)]] };
+    });
+    outputs.push([link(NODE.noCredential)]); // fallback output is the last one
+    connections[NODE.route] = { main: outputs };
+    nodes.push(reportResultNode(base, input.callbackCredId, [colX + 240, 0]));
+    nodes.push(noCredentialNode(base, input.callbackCredId, [colX, rowY(n)]));
+  }
+
+  return {
+    name: input.workflowName ?? "Social Publisher (managed)",
+    nodes,
+    connections,
+    settings: { executionOrder: "v1" },
+  };
+}
+
+/** Hash of the canonical rendered JSON (stored as n8n_workflows.rendered_hash). */
+export const hashWorkflow = (w: RenderedWorkflow) => sha256(canonicalJson(w));

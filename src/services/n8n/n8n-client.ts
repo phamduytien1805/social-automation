@@ -3,7 +3,8 @@
  * tests can use it; `get-client.ts` wires it to env. Everything except /webhook/* sits behind Caddy basic
  * auth, so every API call sends BOTH `Authorization: Basic` and `X-N8N-API-KEY`.
  * Secrets (api key, basic auth, credential values) are never logged or put into error messages.
- * Phase 2 scope: create/delete httpHeaderAuth credential, get workflow. (Workflows: Phase 3.)
+ * Scope: httpHeaderAuth credentials (create/delete; the public API has no credential update) and workflows
+ * (create/get/update/activate/deactivate/delete).
  */
 import { z } from "zod";
 
@@ -37,6 +38,13 @@ const workflowSchema = z
   .loose();
 const errorBodySchema = z.object({ message: z.string() }).loose();
 
+/** Body accepted by POST/PUT /workflows (the API rejects unknown top-level properties). */
+export interface N8nWorkflowBody {
+  name: string;
+  nodes: unknown[];
+  connections: Record<string, unknown>;
+  settings: Record<string, unknown>;
+}
 export type N8nCredential = z.infer<typeof credentialSchema>;
 export type N8nWorkflow = z.infer<typeof workflowSchema>;
 
@@ -99,6 +107,29 @@ export function createN8nClient(cfg: N8nClientConfig) {
     },
     getWorkflow(id: string): Promise<N8nWorkflow> {
       return request("GET", `/workflows/${encodeURIComponent(id)}`, workflowSchema);
+    },
+    /** Create (inactive) from `{ name, nodes, connections, settings }`. */
+    createWorkflow(body: N8nWorkflowBody): Promise<N8nWorkflow> {
+      return request("POST", "/workflows", workflowSchema, body);
+    },
+    /** Full replace (PUT). n8n re-registers the webhooks itself when the workflow is active. */
+    updateWorkflow(id: string, body: N8nWorkflowBody): Promise<N8nWorkflow> {
+      return request("PUT", `/workflows/${encodeURIComponent(id)}`, workflowSchema, body);
+    },
+    activateWorkflow(id: string): Promise<N8nWorkflow> {
+      return request("POST", `/workflows/${encodeURIComponent(id)}/activate`, workflowSchema);
+    },
+    deactivateWorkflow(id: string): Promise<N8nWorkflow> {
+      return request("POST", `/workflows/${encodeURIComponent(id)}/deactivate`, workflowSchema);
+    },
+    /** Deletes a workflow. A 404 is treated as already deleted. */
+    async deleteWorkflow(id: string): Promise<void> {
+      try {
+        await request("DELETE", `/workflows/${encodeURIComponent(id)}`, z.unknown());
+      } catch (e) {
+        if (e instanceof N8nApiError && e.status === 404) return;
+        throw e;
+      }
     },
   };
 }

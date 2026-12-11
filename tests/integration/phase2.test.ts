@@ -1,8 +1,5 @@
 import { randomBytes, randomUUID } from "node:crypto";
-import { createServer, type Server } from "node:http";
-import { execFile } from "node:child_process";
-import { promisify } from "node:util";
-import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { admin, createTestUser, deleteTestUser, SERVICE_KEY, stackIsUp, URL_, ANON_KEY, type TestUser } from "../rls/helpers";
 
 const up = await stackIsUp();
@@ -20,7 +17,6 @@ Object.assign(process.env, {
   N8N_API_KEY: "fake-key",
 });
 
-const execFileAsync = promisify(execFile);
 const bearer = (s: string) => ({ authorization: `Bearer ${s}` });
 
 describe.skipIf(!up)("Phase 2 integration (local Supabase)", () => {
@@ -40,7 +36,7 @@ describe.skipIf(!up)("Phase 2 integration (local Supabase)", () => {
     d[`cb${tag}`] = callback;
     const acc = await svc.from("social_accounts").insert({ user_id: u.id, platform: "facebook", platform_account_id: `pg-${tag}-${randomUUID()}`, display_name: `Page ${tag}` }).select().single();
     d[`acc${tag}`] = acc.data!.id;
-    expect((await svc.from("n8n_workflows").insert({ user_id: u.id, n8n_workflow_id: "wf", webhook_path: `p-${randomUUID()}` })).error).toBeNull();
+    expect((await svc.from("n8n_workflows").insert({ user_id: u.id, n8n_workflow_id: "wf", webhook_path: `p-${randomUUID()}`, template_version: 1 })).error).toBeNull();
     expect((await svc.from("n8n_workflow_secrets").insert({
       user_id: u.id,
       webhook_secret_enc: crypto.encryptSecret(webhook, `webhook-secret:${u.id}`),
@@ -177,7 +173,7 @@ describe.skipIf(!up)("Phase 2 integration (local Supabase)", () => {
     expect(JSON.parse(seen!.body)).toEqual({ dispatch_id: q.dispatchId });
   });
 
-  it("dispatch failure fails still-queued targets; unprovisioned user gets a clear error", async () => {
+  it("dispatch failure fails still-queued targets; a user without a workflow gets a clear setup error", async () => {
     const q = await queued(A, d.accA);
     const res = await dispatch.dispatchToN8n(A.id, q.dispatchId, (async () => new Response("no", { status: 502 })) as unknown as typeof fetch);
     expect(res.ok).toBe(false);
@@ -190,9 +186,11 @@ describe.skipIf(!up)("Phase 2 integration (local Supabase)", () => {
     try {
       const acc = await svc.from("social_accounts").insert({ user_id: C.id, platform: "facebook", platform_account_id: `pg-c-${randomUUID()}` }).select().single();
       const qc = await queued(C, acc.data!.id);
-      const r = await dispatch.dispatchToN8n(C.id, qc.dispatchId);
+      const r = await dispatch.dispatchToN8n(C.id, qc.dispatchId, undefined, async () => {
+        throw new Error("n8n is down");
+      });
       expect(r).toMatchObject({ ok: false });
-      expect((await svc.from("post_targets").select("last_error").eq("id", qc.targets[0]).single()).data!.last_error).toContain("Workflow not provisioned");
+      expect((await svc.from("post_targets").select("last_error").eq("id", qc.targets[0]).single()).data!.last_error).toContain("Publishing setup failed: n8n is down");
     } finally {
       await deleteTestUser(C.id);
     }
@@ -212,7 +210,7 @@ describe.skipIf(!up)("Phase 2 integration (local Supabase)", () => {
     expect((await svc.from("social_connect_sessions").select("id").eq("id", id)).data).toHaveLength(0);
   });
 
-  it("connect Pages upserts account + encrypted secret (reconnect = same row); disconnect clears secret and n8n credential", async () => {
+  it("connect Pages upserts account + encrypted secret (reconnect = same row); disconnect clears the secret (reconcile removes the n8n credential, see reconcile tests)", async () => {
     const payload = { pages: [{ id: `pg-${randomUUID()}`, name: "Conn Page", access_token: "TOKEN-1", tasks: ["CREATE_CONTENT"], instagram_business_account_id: null }] };
     expect(await accounts.connectFacebookPages(A.id, payload, [payload.pages[0].id])).toBe(1);
     payload.pages[0].access_token = "TOKEN-2";
@@ -223,95 +221,9 @@ describe.skipIf(!up)("Phase 2 integration (local Supabase)", () => {
     const sec = await svc.from("social_account_secrets").select("access_token_enc").eq("social_account_id", acc.data![0].id).single();
     expect(crypto.decryptSecret(sec.data!.access_token_enc, `social-account:${acc.data![0].id}`)).toBe("TOKEN-2");
 
-    await svc.from("n8n_credentials").insert({ user_id: A.id, social_account_id: acc.data![0].id, n8n_credential_id: "cred-77" });
-    const deleted: string[] = [];
-    const realFetch = globalThis.fetch;
-    vi.stubGlobal("fetch", (async (u: string, init?: RequestInit) => {
-      if (String(u).startsWith("https://n8n.fake.test")) {
-        deleted.push(`${init?.method} ${u}`);
-        return new Response("{}", { status: 200 });
-      }
-      return realFetch(u, init);
-    }) as typeof fetch);
-    try {
-      await accounts.disconnectAccount(A.id, acc.data![0].id);
-    } finally {
-      vi.unstubAllGlobals();
-    }
-    expect(deleted).toEqual(["DELETE https://n8n.fake.test/api/v1/credentials/cred-77"]);
+    await accounts.disconnectAccount(A.id, acc.data![0].id);
     expect((await svc.from("social_accounts").select("status").eq("id", acc.data![0].id).single()).data!.status).toBe("disconnected");
     expect((await svc.from("social_account_secrets").select("*").eq("social_account_id", acc.data![0].id)).data).toHaveLength(0);
-    expect((await svc.from("n8n_credentials").select("*").eq("social_account_id", acc.data![0].id)).data).toHaveLength(0);
     await expect(accounts.disconnectAccount(B.id, acc.data![0].id)).rejects.toThrow(); // not B's account
-  });
-
-  describe("register script (fake n8n server)", () => {
-    let server: Server;
-    let port = 0;
-    const created: { name: string; data: { value: string } }[] = [];
-    const deletedIds: string[] = [];
-    beforeAll(async () => {
-      let next = 100;
-      server = createServer((req, res) => {
-        let body = "";
-        req.on("data", (c) => (body += c));
-        req.on("end", () => {
-          res.setHeader("content-type", "application/json");
-          if (req.method === "GET" && req.url === "/api/v1/workflows/wf-1") return res.end(JSON.stringify({ id: "wf-1", name: "Template", active: false }));
-          if (req.method === "POST" && req.url === "/api/v1/credentials") {
-            const j = JSON.parse(body);
-            created.push(j);
-            return res.end(JSON.stringify({ id: String(next++), name: j.name, type: j.type }));
-          }
-          if (req.method === "DELETE" && req.url?.startsWith("/api/v1/credentials/")) {
-            deletedIds.push(req.url.split("/").pop()!);
-            return res.end("{}");
-          }
-          res.statusCode = 404;
-          res.end("{}");
-        });
-      });
-      await new Promise<void>((r) => server.listen(0, "127.0.0.1", r));
-      port = (server.address() as { port: number }).port;
-    });
-    afterAll(() => server?.close());
-
-    it("is idempotent, rotates on request, never prints secrets", async () => {
-      const D = await createTestUser("p2d");
-      try {
-        await accounts.connectFacebookPages(D.id, { pages: [{ id: "pgD", name: "D", access_token: "PAGE-TOKEN-D", tasks: [], instagram_business_account_id: null }] }, ["pgD"]);
-        const run = async (extra: string[] = []) =>
-          (await execFileAsync("node_modules/.bin/tsx", ["scripts/n8n-register-user.ts", "--email", D.email, "--workflow-id", "wf-1", ...extra], {
-            env: { ...process.env, N8N_BASE_URL: `http://127.0.0.1:${port}`, N8N_API_KEY: "k" },
-            encoding: "utf8",
-            cwd: process.cwd(),
-          })).stdout;
-        const out1 = await run();
-        expect(out1).toContain("webhook path:");
-        expect(out1).not.toContain("PAGE-TOKEN-D");
-        for (const c of created) expect(out1).not.toContain(c.data.value);
-        expect(created).toHaveLength(3);
-        expect(created.find((c) => c.name.endsWith("-fb-pgD"))!.data.value).toBe("Bearer PAGE-TOKEN-D");
-        const wf1 = (await svc.from("n8n_workflows").select("webhook_path, n8n_workflow_id").eq("user_id", D.id).single()).data!;
-        const sec1 = (await svc.from("n8n_workflow_secrets").select("callback_secret_hash").eq("user_id", D.id).single()).data!;
-        const cbSecret = created.find((c) => c.name.endsWith("-callback"))!.data.value.replace("Bearer ", "");
-        expect(crypto.sha256Hex(cbSecret)).toBe(sec1.callback_secret_hash);
-        expect((await svc.from("n8n_credentials").select("kind").eq("user_id", D.id)).data!.map((r) => r.kind).sort()).toEqual(["callback", "social", "webhook"]);
-
-        await run(); // idempotent: same path + secrets, only the social credential is replaced
-        expect(created).toHaveLength(4);
-        expect(deletedIds).toHaveLength(1);
-        expect((await svc.from("n8n_workflows").select("webhook_path").eq("user_id", D.id).single()).data!.webhook_path).toBe(wf1.webhook_path);
-        expect((await svc.from("n8n_workflow_secrets").select("callback_secret_hash").eq("user_id", D.id).single()).data!.callback_secret_hash).toBe(sec1.callback_secret_hash);
-        expect((await svc.from("n8n_credentials").select("id").eq("user_id", D.id)).data).toHaveLength(3);
-
-        await run(["--rotate"]);
-        expect((await svc.from("n8n_workflow_secrets").select("callback_secret_hash").eq("user_id", D.id)).data![0].callback_secret_hash).not.toBe(sec1.callback_secret_hash);
-        expect((await svc.from("n8n_credentials").select("id").eq("user_id", D.id)).data).toHaveLength(3);
-        expect((await svc.from("n8n_workflows").select("id").eq("user_id", D.id)).data).toHaveLength(1);
-      } finally {
-        await deleteTestUser(D.id);
-      }
-    });
   });
 });
