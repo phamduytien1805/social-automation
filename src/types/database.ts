@@ -73,14 +73,14 @@ isOneToOne: true
                   ]
                 },"post_media": {
                   Row: {
-                    "created_at": string,"height": number | null,"id": string,"mime_type": string,"position": number,"post_id": string,"size_bytes": number | null,"storage_path": string,"user_id": string,"width": number | null
+                    "created_at": string,"height": number | null,"id": string,"mime_type": string,"position": number,"post_id": string | null,"size_bytes": number | null,"storage_path": string,"user_id": string,"width": number | null
                   }
                   ComputedFields: never
                   Insert: {
-                    "created_at"?: string,"height"?: number | null,"id"?: string,"mime_type": string,"position"?: number,"post_id": string,"size_bytes"?: number | null,"storage_path": string,"user_id": string,"width"?: number | null
+                    "created_at"?: string,"height"?: number | null,"id"?: string,"mime_type": string,"position"?: number,"post_id"?: string | null,"size_bytes"?: number | null,"storage_path": string,"user_id": string,"width"?: number | null
                   }
                   Update: {
-                    "created_at"?: string,"height"?: number | null,"id"?: string,"mime_type"?: string,"position"?: number,"post_id"?: string,"size_bytes"?: number | null,"storage_path"?: string,"user_id"?: string,"width"?: number | null
+                    "created_at"?: string,"height"?: number | null,"id"?: string,"mime_type"?: string,"position"?: number,"post_id"?: string | null,"size_bytes"?: number | null,"storage_path"?: string,"user_id"?: string,"width"?: number | null
                   }
                   Relationships: [
                     {
@@ -238,7 +238,7 @@ isOneToOne: true
                            },
 "claim_dispatch":
 { Args: { "p_dispatch_id": string,"p_user_id": string }; Returns: {
-              "attempt_count": number,"caption": string,"platform": string,"platform_account_id": string,"post_id": string,"social_account_id": string,"target_id": string
+              "attempt_count": number,"caption": string,"platform": string,"platform_account_id": string,"platform_container_id": string,"post_id": string,"social_account_id": string,"target_id": string
             }[]
                            },
 "recompute_post_status":

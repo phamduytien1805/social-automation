@@ -67,7 +67,7 @@ export function splitNode(): N8nNode {
   };
 }
 
-function postJson(jsonBody: string) {
+export function postJson(jsonBody: string) {
   return { method: "POST", sendBody: true, specifyBody: "json", jsonBody, authentication: "genericCredentialType", genericAuthType: "httpHeaderAuth", options: {} };
 }
 
@@ -89,7 +89,7 @@ export function noCredentialNode(appBaseUrl: string, credId: string, position: [
   };
 }
 
-/** Reports the Graph/Threads response of a "Post to ..." node back to the app. */
+/** Reports the Graph response of a "Post to ..." node back to the app. */
 export function reportResultNode(appBaseUrl: string, credId: string, position: [number, number]): N8nNode {
   return {
     id: stableId("node:report"),
@@ -100,7 +100,7 @@ export function reportResultNode(appBaseUrl: string, credId: string, position: [
     parameters: {
       url: `${appBaseUrl}/api/internal/results`,
       ...postJson(
-        `={{ {\n  execution_id: String($execution.id),\n  results: [ {\n    target_id: $('${NODE.split}').item.json.target_id,\n    status: $json.id ? 'published' : 'failed',\n    platform_post_id: $json.id || null,\n    permalink: $json.id ? 'https://www.facebook.com/' + $json.id : null,\n    error: $json.id ? null : ($json.error || 'Unknown error from Graph API')\n  } ]\n} }}`,
+        `={{ {\n  execution_id: String($execution.id),\n  results: [ {\n    target_id: $('${NODE.split}').item.json.target_id,\n    status: $json.id ? 'published' : 'failed',\n    platform_post_id: $json.post_id || $json.id || null,\n    permalink: ($json.post_id || $json.id) ? 'https://www.facebook.com/' + ($json.post_id || $json.id) : null,\n    error: $json.id ? null : ($json.error || 'Unknown error from Graph API')\n  } ]\n} }}`,
       ),
     },
     credentials: credRef(credId),

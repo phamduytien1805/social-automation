@@ -20,6 +20,25 @@ async function failQueued(userId: string, dispatchId: string, error: string) {
   for (const id of new Set((data ?? []).map((t) => t.post_id))) await db.rpc("recompute_post_status", { p_post_id: id });
 }
 
+/**
+ * An Instagram target without an image can never succeed: fail it here so it never reaches n8n
+ * (the composer also blocks it earlier). Returns how many targets were failed.
+ */
+export async function failInstagramWithoutImage(userId: string, dispatchId: string): Promise<number> {
+  const db = createAdminClient();
+  const { data: ig } = await db.from("post_targets").select("id, post_id").eq("user_id", userId).eq("dispatch_id", dispatchId).eq("status", "queued").eq("platform", "instagram");
+  if (!ig?.length) return 0;
+  const postIds = [...new Set(ig.map((t) => t.post_id))];
+  const { data: media } = await db.from("post_media").select("post_id").eq("user_id", userId).in("post_id", postIds);
+  const withMedia = new Set((media ?? []).map((m) => m.post_id));
+  const bad = ig.filter((t) => !withMedia.has(t.post_id));
+  if (!bad.length) return 0;
+  const { error } = await db.from("post_targets").update({ status: "failed", last_error: "Instagram needs an image." }).in("id", bad.map((t) => t.id)).eq("status", "queued");
+  if (error) throw adminError("fail instagram targets without image", error);
+  for (const id of new Set(bad.map((t) => t.post_id))) await db.rpc("recompute_post_status", { p_post_id: id });
+  return bad.length;
+}
+
 export type DispatchResult = { ok: true } | { ok: false; error: string };
 type Reconciler = (userId: string, opts?: { force?: boolean }) => Promise<unknown>;
 
@@ -48,6 +67,9 @@ export async function dispatchToN8n(
     await failQueued(userId, dispatchId, error);
     return { ok: false, error };
   };
+  await failInstagramWithoutImage(userId, dispatchId);
+  const { count: remaining } = await createAdminClient().from("post_targets").select("id", { count: "exact", head: true }).eq("user_id", userId).eq("dispatch_id", dispatchId).eq("status", "queued");
+  if (!remaining) return { ok: true };
   if (!env.N8N_BASE_URL) return fail("Publishing is not configured on the server (N8N_BASE_URL).");
 
   let { wf, secrets } = await loadWorkflow(userId);

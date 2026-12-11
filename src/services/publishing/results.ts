@@ -22,6 +22,8 @@ export async function applyResults(userId: string, body: ResultsBody): Promise<R
     const { data: t, error: tErr } = await db
       .from("post_targets")
       .update({
+        // Container id is kept even on failure (C5) so a retry can inspect the container instead of re-publishing.
+        ...(r.platform_container_id ? { platform_container_id: r.platform_container_id } : {}),
         status: ok ? "published" : "failed",
         platform_post_id: ok ? (r.platform_post_id ?? null) : null,
         platform_post_url: ok ? (r.permalink ?? null) : null,

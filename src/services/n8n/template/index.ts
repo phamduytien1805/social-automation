@@ -7,12 +7,14 @@
  * With zero accounts the Switch is dropped: Split targets -> Report no credential.
  */
 import { loadJobNode, NODE, noCredentialNode, reportResultNode, splitNode, webhookNode, type N8nNode } from "./base";
-import { facebookPostNode, facebookSwitchRule, postNodeName, type FacebookAccount } from "./facebook";
+import { facebookPhotoNode, facebookPostNode, facebookSwitchRule, hasImageNode, hasImageNodeName, photoNodeName, postNodeName, type FacebookAccount } from "./facebook";
 import { canonicalJson, sha256, stableId } from "./ids";
+import { igNames, instagramBranch, type InstagramAccount } from "./instagram";
 
-export const TEMPLATE_VERSION = 1;
-export type { FacebookAccount };
-export type RenderAccount = FacebookAccount;
+/** v2: Instagram branches, Facebook photo posts (IF "Has image" per Page). */
+export const TEMPLATE_VERSION = 2;
+export type { FacebookAccount, InstagramAccount };
+export type RenderAccount = FacebookAccount | InstagramAccount;
 
 export interface RenderInput {
   templateVersion: number;
@@ -41,7 +43,11 @@ export function renderWorkflow(input: RenderInput): RenderedWorkflow {
   const accounts = [...input.accounts].sort((a, b) => (a.socialAccountId < b.socialAccountId ? -1 : a.socialAccountId > b.socialAccountId ? 1 : 0));
   const n = accounts.length;
   const colX = 880;
-  const rowY = (i: number) => i * 160;
+  // Every account gets a horizontal lane; Instagram lanes are taller (loop + failure row).
+  const laneH = (a: RenderAccount) => (a.platform === "instagram" ? 520 : 240);
+  const laneY: number[] = [];
+  accounts.reduce((y, a) => (laneY.push(y), y + laneH(a)), 0);
+  const rowY = (i: number) => (i < laneY.length ? laneY[i] : (laneY[i - 1] ?? 0) + laneH(accounts[i - 1]));
 
   const nodes: N8nNode[] = [
     webhookNode(input.webhookPath, input.webhookCredId),
@@ -68,13 +74,25 @@ export function renderWorkflow(input: RenderInput): RenderedWorkflow {
     connections[NODE.split] = { main: [[link(NODE.route)]] };
     const outputs: ReturnType<typeof link>[][] = [];
     accounts.forEach((a, i) => {
-      nodes.push(facebookPostNode(a, input.graphVersion, [colX, rowY(i)]));
-      outputs.push([link(postNodeName(a))]);
-      connections[postNodeName(a)] = { main: [[link(NODE.report)]] };
+      const y = rowY(i);
+      if (a.platform === "instagram") {
+        const b = instagramBranch(a, { graphVersion: input.graphVersion, appBaseUrl: base, callbackCredId: input.callbackCredId, splitName: NODE.split, y });
+        nodes.push(...b.nodes);
+        Object.assign(connections, b.connections);
+        outputs.push([link(igNames(a).hasImage)]);
+      } else {
+        nodes.push(hasImageNode(hasImageNodeName(a), `fb-has-image:${a.socialAccountId}`, [colX, y]));
+        nodes.push(facebookPostNode(a, input.graphVersion, [colX + 220, y]));
+        nodes.push(facebookPhotoNode(a, input.graphVersion, [colX + 220, y + 120]));
+        outputs.push([link(hasImageNodeName(a))]);
+        connections[hasImageNodeName(a)] = { main: [[link(photoNodeName(a))], [link(postNodeName(a))]] };
+        connections[postNodeName(a)] = { main: [[link(NODE.report)]] };
+        connections[photoNodeName(a)] = { main: [[link(NODE.report)]] };
+      }
     });
     outputs.push([link(NODE.noCredential)]); // fallback output is the last one
     connections[NODE.route] = { main: outputs };
-    nodes.push(reportResultNode(base, input.callbackCredId, [colX + 240, 0]));
+    nodes.push(reportResultNode(base, input.callbackCredId, [colX + 460, 0]));
     nodes.push(noCredentialNode(base, input.callbackCredId, [colX, rowY(n)]));
   }
 

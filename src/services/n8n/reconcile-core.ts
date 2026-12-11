@@ -180,9 +180,9 @@ async function run(deps: ReconcileDeps, userId: string, opts: ReconcileOptions, 
 
   const { data: accountRows, error: accErr } = await db
     .from("social_accounts")
-    .select("id, platform_account_id, display_name")
+    .select("id, platform, platform_account_id, display_name")
     .eq("user_id", userId)
-    .eq("platform", "facebook")
+    .in("platform", ["facebook", "instagram"])
     .eq("status", "active");
   if (accErr) dbFail("load accounts", accErr);
 
@@ -190,7 +190,7 @@ async function run(deps: ReconcileDeps, userId: string, opts: ReconcileOptions, 
   for (const a of accountRows ?? []) {
     const label = a.display_name ?? a.platform_account_id;
     if (!SAFE_ID.test(a.platform_account_id)) {
-      warnings.push(`Skipped ${label}: unexpected Page id format`);
+      warnings.push(`Skipped ${label}: unexpected account id format`);
       continue;
     }
     const { data: sec } = await db.from("social_account_secrets").select("access_token_enc").eq("social_account_id", a.id).maybeSingle();
@@ -200,8 +200,9 @@ async function run(deps: ReconcileDeps, userId: string, opts: ReconcileOptions, 
     }
     const tokenValue = box.decrypt(sec.access_token_enc, `social-account:${a.id}`);
     secretsSeen.push(tokenValue);
-    const credentialId = await ensureCredential("social", a.id, `${prefix}-${tag}-fb-${a.platform_account_id}`, tokenValue);
-    accounts.push({ socialAccountId: a.id, platform: "facebook", platformAccountId: a.platform_account_id, name: label, credentialId });
+    const platform = a.platform === "instagram" ? "instagram" : "facebook";
+    const credentialId = await ensureCredential("social", a.id, `${prefix}-${tag}-${platform === "instagram" ? "ig" : "fb"}-${a.platform_account_id}`, tokenValue);
+    accounts.push({ socialAccountId: a.id, platform, platformAccountId: a.platform_account_id, name: label, credentialId });
   }
 
   // credentials of accounts that are no longer rendered: retire now, delete after the workflow update
