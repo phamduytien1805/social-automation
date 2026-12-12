@@ -1,5 +1,5 @@
 /**
- * Pure state and helpers for the composer's AI assistant UI (action bars on the caption boxes, suggestions beside the preview).
+ * Pure state and helpers for the composer's AI assistant UI (an in-box AI button on each caption box opening one popover with options and suggestions).
  * No React and no server imports, so it is unit-tested directly.
  */
 import type { AiAction, AiPlatform, AiTone, AssistInput, Suggestion } from "@/lib/ai/assist";
@@ -115,56 +115,112 @@ export function applyResult(action: AiAction, s: Suggestion, current: string): {
   return { next: s.caption, verb: "Replaced" };
 }
 
-export interface AssistRequestInfo { target: AssistTarget; chip: ChipId; action: AiAction; label: string; platform?: AiPlatform }
+export interface AssistRequestInfo {
+  target: AssistTarget;
+  chip: ChipId;
+  action: AiAction;
+  label: string;
+  platform?: AiPlatform;
+  /** The text the request was made from (for stale detection). */
+  source: string;
+}
 export interface AppliedInfo { target: AssistTarget; previous: string; result: string; verb: string }
 
-export interface AssistState {
-  phase: "idle" | "running" | "done" | "error";
+/** The last result for one caption box. */
+export interface BoxResult {
   runId: number;
-  request: AssistRequestInfo | null;
+  request: AssistRequestInfo;
+  phase: "running" | "done" | "error";
   suggestions: Suggestion[];
   notice: string | null;
   error: string | null;
-  /** Right column tab. */
-  view: "preview" | "ai";
-  /** Mobile bottom sheet. */
-  sheetOpen: boolean;
-  applied: AppliedInfo | null;
-  /** Text for the aria-live region. */
-  announce: string;
 }
 
-export const initialAssistState: AssistState = { phase: "idle", runId: 0, request: null, suggestions: [], notice: null, error: null, view: "preview", sheetOpen: false, applied: null, announce: "" };
+export interface AssistState {
+  /** The box whose popover (desktop) or sheet (mobile) is open; only one at a time. */
+  openTarget: AssistTarget | null;
+  runId: number;
+  boxes: Partial<Record<AssistTarget, BoxResult>>;
+  applied: AppliedInfo | null;
+}
+
+export const initialAssistState: AssistState = { openTarget: null, runId: 0, boxes: {}, applied: null };
+
+/** The request currently running (any box), or null. Only one runs at a time. */
+export function runningRequest(state: AssistState): AssistRequestInfo | null {
+  for (const b of Object.values(state.boxes)) if (b?.phase === "running") return b.request;
+  return null;
+}
+
+/**
+ * Whether the box text moved far enough from what a request was made from that its suggestions no longer fit.
+ * Small edits (a few characters, whitespace) keep them; a rewrite or large add/remove drops them. Briefs never go stale.
+ */
+export function isStale(request: AssistRequestInfo, current: string): boolean {
+  if (request.chip === "brief") return false;
+  const a = request.source.replace(/\s+/g, " ").trim();
+  const b = current.replace(/\s+/g, " ").trim();
+  if (a === b) return false;
+  let pre = 0;
+  while (pre < a.length && pre < b.length && a[pre] === b[pre]) pre++;
+  let suf = 0;
+  while (suf < a.length - pre && suf < b.length - pre && a[a.length - 1 - suf] === b[b.length - 1 - suf]) suf++;
+  const changed = Math.max(a.length, b.length) - pre - suf;
+  return changed > Math.max(15, Math.round(a.length * 0.25));
+}
+
+/** The result to show for a box, or null when there is none or it is stale. */
+export function visibleResult(state: AssistState, target: AssistTarget, current: string): BoxResult | null {
+  const box = state.boxes[target];
+  if (!box || box.phase === "running") return box ?? null;
+  return isStale(box.request, current) ? null : box;
+}
+
+/** Text for the popover's aria-live region. */
+export function announceFor(box: BoxResult | null): string {
+  if (!box) return "";
+  if (box.phase === "running") return "Working on suggestions.";
+  if (box.phase === "error") return `AI assistant error: ${box.error ?? "failed"}`;
+  const n = box.suggestions.length;
+  return `${n} suggestion${n === 1 ? "" : "s"} ready.`;
+}
 
 export type AssistEvent =
+  | { type: "open"; target: AssistTarget }
+  | { type: "close" }
   | { type: "start"; runId: number; request: AssistRequestInfo }
-  | { type: "success"; runId: number; suggestions: Suggestion[]; notice?: string | null }
-  | { type: "failure"; runId: number; error: string }
+  | { type: "success"; runId: number; target: AssistTarget; suggestions: Suggestion[]; notice?: string | null }
+  | { type: "failure"; runId: number; target: AssistTarget; error: string }
   | { type: "apply"; applied: AppliedInfo }
-  | { type: "undo" }
-  | { type: "setView"; view: AssistState["view"] }
-  | { type: "closeSheet" };
+  | { type: "undo" };
 
 export function assistReducer(state: AssistState, e: AssistEvent): AssistState {
   switch (e.type) {
+    case "open":
+      return { ...state, openTarget: e.target };
+    case "close":
+      return state.openTarget ? { ...state, openTarget: null } : state;
     case "start":
-      return { ...state, phase: "running", runId: e.runId, request: e.request, suggestions: [], notice: null, error: null, view: "ai", sheetOpen: true, applied: null, announce: `Working on suggestions for the ${TARGET_LABEL[e.request.target].toLowerCase()}.` };
+      return {
+        ...state,
+        runId: e.runId,
+        openTarget: e.request.target,
+        applied: null,
+        boxes: { ...state.boxes, [e.request.target]: { runId: e.runId, request: e.request, phase: "running", suggestions: [], notice: null, error: null } },
+      };
     case "success": {
-      if (e.runId !== state.runId) return state;
-      const n = e.suggestions.length;
-      const where = state.request ? ` for the ${TARGET_LABEL[state.request.target].toLowerCase()}` : "";
-      return { ...state, phase: "done", suggestions: e.suggestions, notice: e.notice ?? null, announce: `${n} suggestion${n === 1 ? "" : "s"} ready${where}.` };
+      const box = state.boxes[e.target];
+      if (!box || box.runId !== e.runId) return state;
+      return { ...state, boxes: { ...state.boxes, [e.target]: { ...box, phase: "done", suggestions: e.suggestions, notice: e.notice ?? null } } };
     }
-    case "failure":
-      if (e.runId !== state.runId) return state;
-      return { ...state, phase: "error", error: e.error, suggestions: [], announce: `AI assistant error: ${e.error}` };
+    case "failure": {
+      const box = state.boxes[e.target];
+      if (!box || box.runId !== e.runId) return state;
+      return { ...state, boxes: { ...state.boxes, [e.target]: { ...box, phase: "error", error: e.error, suggestions: [] } } };
+    }
     case "apply":
-      return { ...state, applied: e.applied, view: "preview", sheetOpen: false, announce: `${e.applied.verb} in the ${TARGET_LABEL[e.applied.target].toLowerCase()}. Undo is available.` };
+      return { ...state, applied: e.applied, openTarget: null };
     case "undo":
-      return state.applied ? { ...state, applied: null, announce: `Undone. The ${TARGET_LABEL[state.applied.target].toLowerCase()} is restored.` } : state;
-    case "setView":
-      return { ...state, view: e.view };
-    case "closeSheet":
-      return { ...state, sheetOpen: false };
+      return state.applied ? { ...state, applied: null } : state;
   }
 }

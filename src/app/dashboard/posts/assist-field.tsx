@@ -1,0 +1,319 @@
+"use client";
+
+import { useId, useRef, useState, useSyncExternalStore } from "react";
+import { Check, ChevronDown, ChevronUp, CircleAlert, Copy, Languages, Loader2, PenLine, Sparkles, Undo2, X } from "lucide-react";
+import { Notice } from "@/components/notice";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { Sheet, SheetContent, SheetDescription, SheetTitle } from "@/components/ui/sheet";
+import { Textarea } from "@/components/ui/textarea";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
+import { cn } from "@/lib/utils";
+import { AI_LIMITS, AI_MESSAGES, type AiPlatform, type Suggestion } from "@/lib/ai/assist";
+import {
+  announceFor,
+  CHIP_LABEL,
+  chipAvailable,
+  chipDisabledReason,
+  QUICK_LANGUAGES,
+  runningRequest,
+  TARGET_LABEL,
+  visibleResult,
+  type AssistTarget,
+  type ChipId,
+} from "@/lib/ai/assist-ui";
+import { charStat, hashtagStat } from "@/lib/preview";
+import { validateCaption } from "@/lib/validation/caption";
+import { useAssist } from "./assist-context";
+
+const MOBILE_QUERY = "(max-width: 767px)";
+const subscribeMedia = (cb: () => void) => {
+  const m = window.matchMedia(MOBILE_QUERY);
+  m.addEventListener("change", cb);
+  return () => m.removeEventListener("change", cb);
+};
+/** True below the md breakpoint (false on the server and during hydration). */
+function useIsMobile() {
+  return useSyncExternalStore(subscribeMedia, () => window.matchMedia(MOBILE_QUERY).matches, () => false);
+}
+
+const ONE_CLICK: ChipId[] = ["improve", "shorter", "casual", "professional", "adapt", "hashtags"];
+
+function SuggestionItem({ s, index, platforms, hashtagsOnly, onUse }: { s: Suggestion; index: number; platforms: AiPlatform[]; hashtagsOnly: boolean; onUse: () => void }) {
+  const [copied, setCopied] = useState(false);
+  const tags = s.hashtags.join(" ");
+  const tagsOnly = hashtagsOnly || !s.caption;
+  const measured = tagsOnly ? null : s.caption;
+  const problems = measured ? validateCaption({ caption: measured, hasImage: true, platforms }) : [];
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(tagsOnly ? tags : [s.caption, ...(s.caption.includes("#") || !tags ? [] : [tags])].join("\n\n"));
+      setCopied(true);
+      setTimeout(() => setCopied(false), 2000);
+    } catch {
+      setCopied(false);
+    }
+  };
+  return (
+    <li className="space-y-2 border border-border bg-background p-3">
+      <p className="type-eyebrow">Suggestion {index + 1}</p>
+      {s.caption && <p className="text-sm break-words whitespace-pre-wrap">{s.caption}</p>}
+      {(tagsOnly || (s.hashtags.length > 0 && !s.caption.includes("#"))) && tags && <p className="text-sm break-words text-muted-foreground">{tags}</p>}
+      {s.note && <p className="type-meta">{s.note}</p>}
+      {measured && (
+        <div className="space-y-0.5">
+          {platforms.map((p) => {
+            const c = charStat(p, measured);
+            return (
+              <p key={p} className={cn("tabular text-xs", c.over ? "font-medium text-danger" : "text-muted-foreground")}>
+                {c.over && <CircleAlert aria-hidden className="mr-1 inline size-3.5 align-text-bottom" />}
+                {p[0].toUpperCase() + p.slice(1)}: {c.count.toLocaleString("en-US")} / {c.limit.toLocaleString("en-US")}
+                {p === "instagram" && ` · ${hashtagStat(measured).count}/${hashtagStat(measured).limit} hashtags`}
+              </p>
+            );
+          })}
+          {problems.length > 0 && <p className="text-xs text-danger">{problems.join(" ")}</p>}
+        </div>
+      )}
+      {!measured && tags && <p className="type-meta">{s.hashtags.length} hashtag{s.hashtags.length === 1 ? "" : "s"}</p>}
+      <div className="flex flex-wrap gap-2">
+        <Button type="button" size="sm" onClick={onUse}>{tagsOnly ? "Add hashtags" : "Use this"}</Button>
+        <Button type="button" size="sm" variant="outline" onClick={copy}>
+          {copied ? <Check aria-hidden /> : <Copy aria-hidden />} {copied ? "Copied" : "Copy"}
+        </Button>
+      </div>
+    </li>
+  );
+}
+
+/** Popover / sheet body: options on top, results below. */
+function AssistPanel({ target, onClose }: { target: AssistTarget; onClose: () => void }) {
+  const uid = useId();
+  const { state, platforms, texts, run, apply } = useAssist();
+  const [translateOpen, setTranslateOpen] = useState(false);
+  const [briefOpen, setBriefOpen] = useState(false);
+  const [language, setLanguage] = useState("");
+  const [brief, setBrief] = useState("");
+  const [optionsOpen, setOptionsOpen] = useState<boolean | null>(null);
+
+  const subject = TARGET_LABEL[target];
+  const current = texts[target] ?? "";
+  const box = visibleResult(state, target, current);
+  const busy = !!runningRequest(state);
+  const runningChip = box?.phase === "running" ? box.request.chip : null;
+  const hasResult = !!box && box.phase !== "error";
+  const optionsShown = optionsOpen ?? !hasResult;
+  const base = { target, texts, platforms };
+  const reason = (chip: ChipId, extra?: { brief?: string; language?: string }) => chipDisabledReason({ chip, ...base, ...extra });
+  const noText = !!reason("improve");
+
+  const go = (chip: ChipId, extra?: { brief?: string; language?: string }) => {
+    setOptionsOpen(false);
+    void run(target, chip, extra);
+  };
+  const inputKey = (e: React.KeyboardEvent<HTMLInputElement>, fn: () => void) => {
+    if (e.key === "Enter") {
+      e.preventDefault(); // never submit the composer <form>
+      fn();
+    }
+  };
+  const optionBtn = (chip: ChipId, onClick: () => void, extra?: { icon?: React.ReactNode; expanded?: boolean; always?: boolean }) => (
+    <Button
+      key={chip}
+      type="button"
+      size="sm"
+      variant="outline"
+      className="justify-start"
+      disabled={busy || (!extra?.always && noText)}
+      aria-expanded={extra?.expanded}
+      aria-busy={runningChip === chip || undefined}
+      onClick={onClick}
+    >
+      {runningChip === chip ? <Loader2 aria-hidden className="motion-safe:animate-spin" /> : extra?.icon}
+      {CHIP_LABEL[chip]}
+      {runningChip === chip && <span className="sr-only"> (working)</span>}
+    </Button>
+  );
+
+  const targetPlatforms: AiPlatform[] = target === "base" ? platforms : [target];
+
+  return (
+    <div className="flex max-h-[inherit] min-h-0 flex-col" onKeyDown={(e) => { if (e.key === "Enter" && (e.target as HTMLElement).tagName === "INPUT") e.preventDefault(); }}>
+      <div className="flex items-center justify-between gap-2 border-b border-border py-2 pr-2 pl-4">
+        <p className="type-label flex items-center gap-1.5"><Sparkles aria-hidden className="size-3.5" /> AI assistant · {subject}</p>
+        <Button type="button" variant="ghost" size="icon-sm" onClick={onClose}><X aria-hidden /><span className="sr-only">Close AI assistant</span></Button>
+      </div>
+
+      <div className="min-h-0 flex-1 space-y-3 overflow-y-auto p-4">
+        {hasResult && (
+          <div className="flex items-center justify-between gap-2">
+            <p className="type-meta truncate">Last: {box.request.label}</p>
+            <Button type="button" size="sm" variant="ghost" aria-expanded={optionsShown} aria-controls={`${uid}-options`} onClick={() => setOptionsOpen(!optionsShown)}>
+              Other options {optionsShown ? <ChevronUp aria-hidden /> : <ChevronDown aria-hidden />}
+            </Button>
+          </div>
+        )}
+
+        {optionsShown && (
+          <div id={`${uid}-options`} className="space-y-3">
+            <div className="grid grid-cols-2 gap-2">
+              {ONE_CLICK.filter((c) => chipAvailable(c, target, platforms)).map((c) => optionBtn(c, () => go(c)))}
+              {optionBtn("translate", () => { setTranslateOpen((o) => !o); setBriefOpen(false); }, { icon: <Languages aria-hidden />, expanded: translateOpen })}
+              {optionBtn("brief", () => { setBriefOpen((o) => !o); setTranslateOpen(false); }, { icon: <PenLine aria-hidden />, expanded: briefOpen, always: true })}
+            </div>
+            {noText && !briefOpen && <p className="type-meta">Write a caption to use these options, or choose Write from brief.</p>}
+
+            {translateOpen && (
+              <div role="group" aria-label="Translate" className="space-y-2 border border-border bg-surface-2 p-3">
+                <Label htmlFor={`${uid}-lang`}>Translate to</Label>
+                <div className="flex flex-wrap gap-1.5">
+                  {QUICK_LANGUAGES.map((l) => (
+                    <Button key={l.value} type="button" size="sm" variant="outline" disabled={busy || noText} onClick={() => go("translate", { language: l.value })}>{l.label}</Button>
+                  ))}
+                </div>
+                <div className="flex gap-2">
+                  <Input
+                    id={`${uid}-lang`}
+                    autoFocus
+                    value={language}
+                    maxLength={AI_LIMITS.language}
+                    placeholder="Another language, e.g. Français"
+                    onChange={(e) => setLanguage(e.target.value)}
+                    onKeyDown={(e) => inputKey(e, () => { if (!busy && !reason("translate", { language })) go("translate", { language }); })}
+                  />
+                  <Button type="button" size="sm" className="h-10 shrink-0" disabled={busy || !!reason("translate", { language })} onClick={() => go("translate", { language })}>Translate</Button>
+                </div>
+              </div>
+            )}
+
+            {briefOpen && (
+              <div role="group" aria-label="Write from brief" className="space-y-2 border border-border bg-surface-2 p-3">
+                <Label htmlFor={`${uid}-brief`}>Short brief</Label>
+                <Textarea
+                  id={`${uid}-brief`}
+                  autoFocus
+                  rows={3}
+                  maxLength={AI_LIMITS.brief}
+                  value={brief}
+                  placeholder="What is the post about? Audience, offer, link, mood…"
+                  onChange={(e) => setBrief(e.target.value)}
+                />
+                <div className="flex items-center gap-3">
+                  <Button type="button" size="sm" disabled={busy || !!reason("brief", { brief })} onClick={() => go("brief", { brief })}>Generate</Button>
+                  <span className="type-meta">Only the brief is sent, not the caption.</span>
+                </div>
+              </div>
+            )}
+          </div>
+        )}
+
+        <div role="status" aria-live="polite" className="space-y-3" aria-busy={box?.phase === "running"}>
+          <p className="sr-only">{announceFor(box)}</p>
+          {box?.phase === "running" && (
+            <p className="flex items-center gap-2 text-sm text-muted-foreground">
+              <Loader2 aria-hidden className="size-4 motion-safe:animate-spin" /> Working on suggestions…
+            </p>
+          )}
+          {box?.phase === "error" && box.error && <Notice tone="error">{box.error}</Notice>}
+          {box?.phase === "done" && (
+            <>
+              {box.notice && <Notice>{box.notice}</Notice>}
+              <ol className="space-y-3">
+                {box.suggestions.map((s, i) => (
+                  <SuggestionItem key={`${box.runId}-${i}`} s={s} index={i} platforms={targetPlatforms} hashtagsOnly={box.request.action === "hashtags"} onUse={() => apply(s)} />
+                ))}
+              </ol>
+            </>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/**
+ * A caption box with the AI button in its top-right corner. The child is the textarea (it gets right padding via the
+ * wrapper's `[&_textarea]:pr-14`). Desktop: popover anchored to the button. Below md: the same panel in a bottom sheet.
+ */
+export function AssistField({ target, children }: { target: AssistTarget; children: React.ReactNode }) {
+  const { configured, state, boxes, closeReason, openBox, close } = useAssist();
+  const mobile = useIsMobile();
+  const wrap = useRef<HTMLDivElement>(null);
+  const subject = TARGET_LABEL[target].toLowerCase();
+  const open = configured && state.openTarget === target && boxes.includes(target);
+  const working = open ? false : state.boxes[target]?.phase === "running";
+
+  const onOpenChange = (o: boolean) => (o ? openBox(target) : close());
+  const onCloseAutoFocus = (e: Event) => {
+    if (closeReason.current === "apply") {
+      e.preventDefault();
+      wrap.current?.querySelector("textarea")?.focus();
+    }
+  };
+
+  const button = (
+    <button
+      type="button"
+      aria-label={`AI assistant for ${subject}`}
+      aria-disabled={!configured || undefined}
+      aria-busy={working || undefined}
+      aria-haspopup="dialog"
+      onClick={mobile ? () => configured && openBox(target) : undefined}
+      className={cn(
+        "absolute top-1 right-1 inline-flex size-10 items-center justify-center rounded-md text-muted-foreground transition-colors duration-150 outline-none hover:bg-surface-2 hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background",
+        !configured && "cursor-not-allowed opacity-50 hover:bg-transparent hover:text-muted-foreground",
+        open && "bg-surface-2 text-foreground",
+      )}
+    >
+      {working ? <Loader2 aria-hidden className="size-4 motion-safe:animate-spin" /> : <Sparkles aria-hidden className="size-4" />}
+    </button>
+  );
+  const tip = (trigger: React.ReactNode) => (
+    <Tooltip>
+      <TooltipTrigger asChild>{trigger}</TooltipTrigger>
+      <TooltipContent>{configured ? `AI assistant for ${subject}` : AI_MESSAGES.notConfigured}</TooltipContent>
+    </Tooltip>
+  );
+
+  return (
+    <div ref={wrap} className="relative [&_textarea]:pr-14">
+      {children}
+      {!configured || mobile ? (
+        <>
+          {tip(button)}
+          {configured && (
+            <Sheet open={open} onOpenChange={onOpenChange}>
+              <SheetContent side="bottom" showCloseButton={false} className="max-h-[70vh] gap-0" onCloseAutoFocus={onCloseAutoFocus}>
+                <SheetTitle className="sr-only">AI assistant · {TARGET_LABEL[target]}</SheetTitle>
+                <SheetDescription className="sr-only">Choose an option, then use or copy a suggestion.</SheetDescription>
+                <AssistPanel target={target} onClose={close} />
+              </SheetContent>
+            </Sheet>
+          )}
+        </>
+      ) : (
+        <Popover open={open} onOpenChange={onOpenChange} modal>
+          {tip(<PopoverTrigger asChild>{button}</PopoverTrigger>)}
+          <PopoverContent side="bottom" align="end" aria-label={`AI assistant · ${TARGET_LABEL[target]}`} className="flex max-h-[min(70vh,var(--radix-popover-content-available-height))] flex-col overflow-hidden p-0" onCloseAutoFocus={onCloseAutoFocus}>
+            <AssistPanel target={target} onClose={close} />
+          </PopoverContent>
+        </Popover>
+      )}
+    </div>
+  );
+}
+
+/** The "Applied · Undo" strip under a caption box (only while the box still holds the applied text). */
+export function AppliedBar({ target }: { target: AssistTarget }) {
+  const { state, texts, undo } = useAssist();
+  const a = state.applied;
+  if (!a || a.target !== target || (texts[target] ?? "") !== a.result) return null;
+  return (
+    <p role="status" className="flex items-center gap-3 border-l-2 border-success bg-surface-2 py-1.5 pl-3 text-sm">
+      <span>Applied · {a.verb.toLowerCase()}</span>
+      <Button type="button" size="sm" variant="ghost" onClick={undo}><Undo2 aria-hidden /> Undo</Button>
+    </p>
+  );
+}

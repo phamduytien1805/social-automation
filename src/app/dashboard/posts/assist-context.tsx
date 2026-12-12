@@ -8,6 +8,7 @@ import {
   buildRequest,
   initialAssistState,
   requestLabel,
+  runningRequest,
   sourceText,
   type AssistState,
   type AssistTarget,
@@ -21,12 +22,14 @@ interface AssistApi {
   platforms: AiPlatform[];
   texts: Partial<Record<AssistTarget, string>>;
   /** Boxes that currently exist (the base caption and the open per-platform overrides). */
-  open: AssistTarget[];
+  boxes: AssistTarget[];
+  /** Why the last popover/sheet closed, so focus returns to the textarea after "Use this" and to the AI button otherwise. */
+  closeReason: React.RefObject<"apply" | "dismiss">;
+  openBox: (target: AssistTarget) => void;
   run: (target: AssistTarget, chip: ChipId, extra?: { brief?: string; language?: string }) => Promise<void>;
   apply: (s: Suggestion) => void;
   undo: () => void;
-  setView: (view: AssistState["view"]) => void;
-  closeSheet: () => void;
+  close: () => void;
 }
 
 const Ctx = createContext<AssistApi | null>(null);
@@ -41,41 +44,43 @@ interface ProviderProps {
   configured: boolean;
   platforms: AiPlatform[];
   texts: Partial<Record<AssistTarget, string>>;
-  open: AssistTarget[];
+  boxes: AssistTarget[];
   setText: (target: AssistTarget, value: string) => void;
   children: React.ReactNode;
 }
 
 /**
- * Composer-level assistant state shared by the action bars (under each caption box) and the suggestions tab / sheet.
+ * Composer-level assistant state shared by the in-box AI buttons and their popovers (one open at a time).
  * Nothing changes in a caption until `apply` is called from an explicit button press; `undo` restores the previous text.
  */
-export function AssistProvider({ configured, platforms, texts, open, setText, children }: ProviderProps) {
+export function AssistProvider({ configured, platforms, texts, boxes, setText, children }: ProviderProps) {
   const [state, dispatch] = useReducer(assistReducer, initialAssistState);
   const runRef = useRef(0);
+  const closeReason = useRef<"apply" | "dismiss">("dismiss");
 
   const run: AssistApi["run"] = async (target, chip, extra) => {
-    if (!configured || state.phase === "running") return;
+    if (!configured || runningRequest(state)) return;
     const payload = buildRequest({ chip, target, texts, platforms, brief: extra?.brief, language: extra?.language });
     if (!payload) return;
     const runId = ++runRef.current;
-    dispatch({ type: "start", runId, request: { target, chip, action: payload.action, label: requestLabel(chip, extra?.language), platform: payload.platform } });
+    dispatch({ type: "start", runId, request: { target, chip, action: payload.action, label: requestLabel(chip, extra?.language), platform: payload.platform, source: sourceText(target, texts) } });
     try {
       const r = await assistAction(payload);
-      if (r.ok) dispatch({ type: "success", runId, suggestions: r.suggestions, notice: r.notice });
-      else dispatch({ type: "failure", runId, error: r.error });
+      if (r.ok) dispatch({ type: "success", runId, target, suggestions: r.suggestions, notice: r.notice });
+      else dispatch({ type: "failure", runId, target, error: r.error });
     } catch {
-      dispatch({ type: "failure", runId, error: AI_MESSAGES.generic });
+      dispatch({ type: "failure", runId, target, error: AI_MESSAGES.generic });
     }
   };
 
   const apply: AssistApi["apply"] = (s) => {
-    const req = state.request;
-    if (!req || !open.includes(req.target)) return;
+    const req = state.openTarget ? state.boxes[state.openTarget]?.request : undefined;
+    if (!req || !boxes.includes(req.target)) return;
     const previous = texts[req.target] ?? "";
     // An empty override box was worked on from the base caption, so appending hashtags starts from that caption (Undo still restores "").
     const { next, verb } = applyResult(req.action, s, sourceText(req.target, texts));
     setText(req.target, next);
+    closeReason.current = "apply";
     dispatch({ type: "apply", applied: { target: req.target, previous, result: next, verb } });
   };
 
@@ -90,12 +95,16 @@ export function AssistProvider({ configured, platforms, texts, open, setText, ch
     state,
     platforms,
     texts,
-    open,
+    boxes,
+    closeReason,
+    openBox: (target) => {
+      closeReason.current = "dismiss";
+      dispatch({ type: "open", target });
+    },
     run,
     apply,
     undo,
-    setView: (view) => dispatch({ type: "setView", view }),
-    closeSheet: () => dispatch({ type: "closeSheet" }),
+    close: () => dispatch({ type: "close" }),
   };
   return <Ctx.Provider value={api}>{children}</Ctx.Provider>;
 }
