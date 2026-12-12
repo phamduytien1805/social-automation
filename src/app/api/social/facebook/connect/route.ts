@@ -1,3 +1,4 @@
+import { getTranslations } from "next-intl/server";
 import { NextResponse } from "next/server";
 import { relativeRedirect } from "@/lib/http/redirect";
 import { createClient } from "@/lib/supabase/server";
@@ -16,7 +17,7 @@ export async function POST() {
     const { cfg, redirectUri } = getGraphClient();
     dialog = buildDialogUrl(cfg, { redirectUri, state });
   } catch {
-    return relativeRedirect("/dashboard/social-accounts?error=" + encodeURIComponent("Meta app is not configured on the server"));
+    return relativeRedirect("/dashboard/social-accounts?error=" + encodeURIComponent((await getTranslations("msg"))("metaNotConfigured")));
   }
   const res = NextResponse.redirect(dialog, 303);
   res.cookies.set(CONNECT_STATE_COOKIE, encodeStateCookie(user.id, state), stateCookieOptions);

@@ -1,4 +1,5 @@
 import { redirect } from "next/navigation";
+import { getTranslations } from "next-intl/server";
 import { PageHeader } from "@/components/page-header";
 import { createClient } from "@/lib/supabase/server";
 import { getServerEnv } from "@/lib/env.server";
@@ -9,6 +10,7 @@ import { NotificationsForm } from "./notifications-form";
 import { ProfileForm } from "./profile-form";
 
 export default async function SettingsPage() {
+  const t = await getTranslations("settings");
   const supabase = await createClient();
   const { data: { user } } = await supabase.auth.getUser();
   if (!user) redirect("/login");
@@ -20,7 +22,7 @@ export default async function SettingsPage() {
 
   return (
     <div className="space-y-8">
-      <PageHeader eyebrow="System" title="Settings" description="Your account details." />
+      <PageHeader eyebrow={t("eyebrow")} title={t("title")} description={t("description")} />
       <ProfileForm email={profile?.email ?? user.email ?? ""} fullName={profile?.full_name ?? ""} />
       <NotificationsForm emailAlerts={profile?.email_alerts ?? true} emailConfigured={smtpConfigured} />
       <BrandVoiceForm brandVoice={prefs.brandVoice ?? ""} language={prefs.language} aiConfigured={aiConfigured()} />

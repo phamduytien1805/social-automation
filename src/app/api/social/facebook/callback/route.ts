@@ -1,4 +1,5 @@
 import type { NextRequest } from "next/server";
+import { getTranslations } from "next-intl/server";
 import { relativeRedirect } from "@/lib/http/redirect";
 import { createClient } from "@/lib/supabase/server";
 import { getGraphClient } from "@/services/meta/graph.server";
@@ -10,6 +11,7 @@ import { log } from "@/lib/log";
 const back = (msg: string) => relativeRedirect(`/dashboard/social-accounts?error=${encodeURIComponent(msg)}`);
 
 export async function GET(request: NextRequest) {
+  const t = await getTranslations("msg");
   const supabase = await createClient();
   const { data: { user } } = await supabase.auth.getUser();
   if (!user) return relativeRedirect("/login");
@@ -20,11 +22,11 @@ export async function GET(request: NextRequest) {
     r.cookies.delete({ name: CONNECT_STATE_COOKIE, path: "/api/social/facebook" });
     return r;
   };
-  if (!verifyState(cookieState, user.id, params.get("state"))) return finish(back("Connection expired or invalid. Please try again."));
+  if (!verifyState(cookieState, user.id, params.get("state"))) return finish(back(t("oauthExpired")));
 
-  if (params.get("error")) return finish(back("Facebook connection was cancelled or denied."));
+  if (params.get("error")) return finish(back(t("fbCancelled")));
   const code = params.get("code");
-  if (!code) return finish(back("Facebook did not return an authorization code."));
+  if (!code) return finish(back(t("fbNoCode")));
 
   try {
     const { client, redirectUri } = getGraphClient();
@@ -32,7 +34,7 @@ export async function GET(request: NextRequest) {
     const { token: long, expiresIn } = await client.exchangeLongLivedWithExpiry(short);
     const pages = await client.listPages(long);
     const granted = await client.listGrantedPermissions(long);
-    if (pages.length === 0) return finish(back("No Facebook Pages were granted. Select at least one Page in the dialog."));
+    if (pages.length === 0) return finish(back(t("noPagesGranted")));
     // Fallback credential for place search only (encrypted, service-role table). Failing to store it must not break connecting.
     try {
       await saveMetaUserToken(user.id, long, expiresIn);
@@ -62,6 +64,6 @@ export async function GET(request: NextRequest) {
   } catch (e) {
     // Never log tokens; GraphError messages come from Meta and contain none.
     log.error("[facebook-connect] callback failed:", e instanceof Error ? `${e.name}: ${e.message}` : "unknown");
-    return finish(back("Could not complete the Facebook connection. Please try again."));
+    return finish(back(t("fbFailed")));
   }
 }

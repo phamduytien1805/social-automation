@@ -1,4 +1,5 @@
 import { redirect } from "next/navigation";
+import { getTranslations } from "next-intl/server";
 import { PageHeader } from "@/components/page-header";
 import { PlatformIcon } from "@/components/platform-icon";
 import { Button } from "@/components/ui/button";
@@ -8,20 +9,21 @@ import { connectPagesAction } from "../../actions";
 
 export default async function Page({ searchParams }: { searchParams: Promise<{ session?: string }> }) {
   const { session } = await searchParams;
+  const t = await getTranslations("accounts");
   const supabase = await createClient();
   const { data: { user } } = await supabase.auth.getUser();
   if (!user) redirect("/login");
   const payload = session ? await loadConnectSession(user.id, session) : null;
   if (!session || !payload) {
-    redirect("/dashboard/social-accounts?error=" + encodeURIComponent("Connection session expired. Please connect again."));
+    redirect("/dashboard/social-accounts?error=" + encodeURIComponent((await getTranslations("msg"))("connectSessionExpired")));
   }
 
   return (
     <div className="max-w-2xl space-y-8">
       <PageHeader
-        eyebrow="Accounts / Connect"
-        title="Select Pages and Instagram accounts"
-        description="Tick the Pages and Instagram accounts to connect. Instagram publishing uses the linked Page's access. Connecting an existing Page refreshes its access."
+        eyebrow={t("selectEyebrow")}
+        title={t("selectTitle")}
+        description={t("selectDescription")}
       />
       <form action={connectPagesAction} className="space-y-6">
         <input type="hidden" name="session" value={session} />
@@ -42,14 +44,14 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ s
                     <img src={p.instagram_picture_url} alt="" className="size-6 rounded-full" referrerPolicy="no-referrer" />
                   )}
                   <PlatformIcon platform="instagram" />
-                  <span className="font-medium">{p.instagram_username ? `@${p.instagram_username}` : "Instagram account"}</span>
-                  <span className="type-meta">Instagram, linked to {p.name}</span>
+                  <span className="font-medium">{p.instagram_username ? `@${p.instagram_username}` : t("instagramAccount")}</span>
+                  <span className="type-meta">{t("instagramLinked", { name: p.name })}</span>
                 </label>
               )}
             </li>
           ))}
         </ul>
-        <Button type="submit">Connect selected</Button>
+        <Button type="submit">{t("connectSelected")}</Button>
       </form>
     </div>
   );

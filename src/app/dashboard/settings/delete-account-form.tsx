@@ -1,6 +1,7 @@
 "use client";
 
 import { useActionState, useState } from "react";
+import { useTranslations } from "next-intl";
 import { Notice } from "@/components/notice";
 import { Section } from "@/components/section";
 import { Button } from "@/components/ui/button";
@@ -11,32 +12,34 @@ import { DELETE_CONFIRMATION } from "@/lib/validation/auth";
 import { deleteMyAccount, type DeleteAccountState } from "./actions";
 
 export function DeleteAccountForm() {
+  const t = useTranslations("settings");
+  const tc = useTranslations("common");
   const [state, action, pending] = useActionState<DeleteAccountState, FormData>(deleteMyAccount, {});
   const [typed, setTyped] = useState("");
   const ready = typed.trim() === DELETE_CONFIRMATION;
 
   return (
-    <Section eyebrow="Danger zone" title="Delete account" description="Permanently removes your posts, media, connected accounts, n8n workflow and login. This cannot be undone.">
+    <Section eyebrow={t("dangerZone")} title={t("deleteAccount")} description={t("deleteHint")}>
       {state.error && <Notice tone="error" className="mb-4 max-w-md">{state.error}</Notice>}
       <AlertDialog onOpenChange={(o) => !o && setTyped("")}>
         <AlertDialogTrigger asChild>
-          <Button type="button" variant="destructive">Delete account</Button>
+          <Button type="button" variant="destructive">{t("deleteAccount")}</Button>
         </AlertDialogTrigger>
         <AlertDialogContent>
           <form action={action} className="grid gap-4">
             <AlertDialogHeader>
-              <AlertDialogTitle>Delete your account?</AlertDialogTitle>
+              <AlertDialogTitle>{t("deleteTitle")}</AlertDialogTitle>
               <AlertDialogDescription>
-                Everything you created here is deleted for good: posts, uploaded media, connected Pages and Threads accounts, and your automation workflow. Posts already published on the platforms stay there.
+                {t("deleteBody")}
               </AlertDialogDescription>
             </AlertDialogHeader>
             <div className="grid gap-1.5">
-              <Label htmlFor="confirm-delete">Type {DELETE_CONFIRMATION} to confirm</Label>
+              <Label htmlFor="confirm-delete">{t("typeConfirm", { word: DELETE_CONFIRMATION })}</Label>
               <Input id="confirm-delete" name="confirm" value={typed} onChange={(e) => setTyped(e.target.value)} autoComplete="off" autoCapitalize="characters" spellCheck={false} />
             </div>
             <AlertDialogFooter>
-              <AlertDialogCancel type="button">Cancel</AlertDialogCancel>
-              <Button type="submit" variant="destructive" disabled={!ready || pending}>{pending ? "Deleting…" : "Delete account permanently"}</Button>
+              <AlertDialogCancel type="button">{tc("cancel")}</AlertDialogCancel>
+              <Button type="submit" variant="destructive" disabled={!ready || pending}>{pending ? t("deleting") : t("deletePermanently")}</Button>
             </AlertDialogFooter>
           </form>
         </AlertDialogContent>

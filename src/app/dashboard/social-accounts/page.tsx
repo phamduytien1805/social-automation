@@ -1,4 +1,5 @@
 import { Plug } from "lucide-react";
+import { getLocale, getTranslations } from "next-intl/server";
 import { AccessSteps } from "@/components/access-steps";
 import { EmptyState } from "@/components/empty-state";
 import { Notice } from "@/components/notice";
@@ -9,24 +10,28 @@ import { StatusBadge } from "@/components/status-badge";
 import { Button } from "@/components/ui/button";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { canPublishVideoOf, VIDEO_RECONNECT_MESSAGE } from "@/lib/accounts";
+import { formatDate } from "@/i18n/format";
+import { getServerMessage } from "@/i18n/server";
 import { redactString } from "@/lib/redact";
 import { createClient } from "@/lib/supabase/server";
 import { getSetupState } from "@/services/n8n/status";
 import { disconnectAccountAction, retrySetupAction } from "./actions";
 
-const connectButtons = (
+const connectButtons = (t: (key: string) => string) => (
   <>
     <form action="/api/social/facebook/connect" method="post">
-      <Button type="submit"><PlatformIcon platform="facebook" /> Connect Facebook Pages</Button>
+      <Button type="submit"><PlatformIcon platform="facebook" /> {t("connectFacebook")}</Button>
     </form>
     <form action="/api/social/threads/connect" method="post">
-      <Button type="submit" variant="outline"><PlatformIcon platform="threads" /> Connect Threads</Button>
+      <Button type="submit" variant="outline"><PlatformIcon platform="threads" /> {t("connectThreads")}</Button>
     </form>
   </>
 );
 
 export default async function Page({ searchParams }: { searchParams: Promise<{ error?: string; notice?: string }> }) {
   const sp = await searchParams;
+  const [t, tc, tm, locale] = await Promise.all([getTranslations("accounts"), getTranslations("common"), getServerMessage(), getLocale()]);
+  const buttons = connectButtons(t);
   const supabase = await createClient();
   const { data: accounts } = await supabase
     .from("social_accounts")
@@ -39,10 +44,10 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ e
   return (
     <div className="space-y-8">
       <PageHeader
-        eyebrow="Channels"
-        title="Accounts"
-        description="Facebook Pages, Instagram and Threads accounts that posts can be published to."
-        actions={connectButtons}
+        eyebrow={t("eyebrow")}
+        title={t("title")}
+        description={t("description")}
+        actions={buttons}
       />
       {sp.error && <Notice tone="error">{sp.error}</Notice>}
       {sp.notice && <Notice tone="success">{sp.notice}</Notice>}
@@ -50,46 +55,46 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ e
       <details className="group border-y border-border py-3" open={!accounts?.length}>
         <summary className="cursor-pointer list-none text-sm font-medium marker:hidden [&::-webkit-details-marker]:hidden">
           <span className="mr-2 inline-block transition-transform duration-150 group-open:rotate-90" aria-hidden>›</span>
-          New here? How to get access to connect Facebook, Instagram and Threads
+          {t("howToAccess")}
         </summary>
         <div className="pt-4 pl-5"><AccessSteps /></div>
       </details>
 
       {setup && (
-        <Section eyebrow="Infrastructure" title="Publishing setup">
+        <Section eyebrow={t("infra")} title={t("setupTitle")}>
           <div className="flex flex-wrap items-center justify-between gap-3 border-y border-border py-4">
             <div className="space-y-1.5 text-sm">
               <StatusBadge status={setup.state === "failed" ? "failed" : setup.state} />
-              {setup.state === "failed" && <p className="text-muted-foreground">Publishing setup failed, retrying automatically. {setup.error}</p>}
-              {setup.state === "setting_up" && <p className="text-muted-foreground">Your publishing workflow is being prepared. Use Retry if this does not finish.</p>}
-              {setup.state === "ready" && <p className="text-muted-foreground">Your publishing workflow is ready.</p>}
+              {setup.state === "failed" && <p className="text-muted-foreground">{t("setupFailed", { error: setup.error ?? "" })}</p>}
+              {setup.state === "setting_up" && <p className="text-muted-foreground">{t("setupSettingUp")}</p>}
+              {setup.state === "ready" && <p className="text-muted-foreground">{t("setupReady")}</p>}
             </div>
             {setup.state !== "ready" && (
               <form action={retrySetupAction}>
-                <Button type="submit" variant="outline" size="sm">Retry setup</Button>
+                <Button type="submit" variant="outline" size="sm">{t("retrySetup")}</Button>
               </form>
             )}
           </div>
         </Section>
       )}
 
-      <Section eyebrow="Connections" title="Connected accounts">
+      <Section eyebrow={t("connections")} title={t("connected")}>
         {!accounts?.length ? (
           <EmptyState
             icon={Plug}
-            title="No accounts yet"
-            description="Connect a Facebook Page (and its Instagram account) or a Threads profile to start publishing."
-            action={<div className="flex flex-wrap gap-2">{connectButtons}</div>}
+            title={t("emptyTitle")}
+            description={t("emptyHint")}
+            action={<div className="flex flex-wrap gap-2">{buttons}</div>}
           />
         ) : (
           <Table className="min-w-[720px]">
-            <caption className="sr-only">Connected social accounts</caption>
+            <caption className="sr-only">{t("tableCaption")}</caption>
             <TableHeader>
               <TableRow className="hover:bg-transparent">
-                <TableHead>Account</TableHead>
-                <TableHead>Status</TableHead>
-                <TableHead>Details</TableHead>
-                <TableHead className="text-right"><span className="sr-only">Actions</span></TableHead>
+                <TableHead>{t("account")}</TableHead>
+                <TableHead>{t("status")}</TableHead>
+                <TableHead>{t("details")}</TableHead>
+                <TableHead className="text-right"><span className="sr-only">{tc("actions")}</span></TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
@@ -103,27 +108,27 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ e
                     </TableCell>
                     <TableCell><StatusBadge status={a.status} /></TableCell>
                     <TableCell className="space-y-1 text-[13px]">
-                      <p className="type-meta">ID {a.platform_account_id}</p>
-                      <p className="type-meta">Connected {new Date(a.created_at).toLocaleDateString("en-US")}</p>
+                      <p className="type-meta">{t("id", { id: a.platform_account_id })}</p>
+                      <p className="type-meta">{t("connectedOn", { date: formatDate(locale, a.created_at) })}</p>
                       {a.platform === "threads" && a.token_expires_at && a.status === "active" && (
-                        <p className="type-meta">Token expires {new Date(a.token_expires_at).toLocaleDateString("en-US")} (refreshed automatically)</p>
+                        <p className="type-meta">{t("tokenExpires", { date: formatDate(locale, a.token_expires_at) })}</p>
                       )}
                       {typeof message === "string" && a.status !== "active" && <p className="text-danger">{redactString(message)}</p>}
                       {a.platform === "facebook" && a.status === "active" && canPublishVideoOf(a.metadata) !== true && (
-                        <p className="type-meta"><span className="font-medium text-foreground">Video publishing: {canPublishVideoOf(a.metadata) === false ? "not allowed" : "not confirmed"}.</span> {VIDEO_RECONNECT_MESSAGE} (use Reconnect). Photos and text are not affected.</p>
+                        <p className="type-meta"><span className="font-medium text-foreground">{t("videoPublishing", { state: canPublishVideoOf(a.metadata) === false ? t("videoNotAllowed") : t("videoNotConfirmed") })}</span> {tm(VIDEO_RECONNECT_MESSAGE)} {t("videoReconnectUse")}</p>
                       )}
                     </TableCell>
                     <TableCell>
                       <div className="flex justify-end gap-2">
                         {(a.platform === "facebook" || a.platform === "instagram" || a.platform === "threads") && (
                           <form action={a.platform === "threads" ? "/api/social/threads/connect" : "/api/social/facebook/connect"} method="post">
-                            <Button type="submit" variant={a.status === "needs_reconnect" ? "default" : "outline"} size="sm">Reconnect</Button>
+                            <Button type="submit" variant={a.status === "needs_reconnect" ? "default" : "outline"} size="sm">{t("reconnect")}</Button>
                           </form>
                         )}
                         {a.status !== "disconnected" && (
                           <form action={disconnectAccountAction}>
                             <input type="hidden" name="account_id" value={a.id} />
-                            <Button type="submit" variant="outline" size="sm">Disconnect</Button>
+                            <Button type="submit" variant="outline" size="sm">{t("disconnect")}</Button>
                           </form>
                         )}
                       </div>

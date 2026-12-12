@@ -1,3 +1,4 @@
+import { getTranslations } from "next-intl/server";
 import { NextResponse } from "next/server";
 import { relativeRedirect } from "@/lib/http/redirect";
 import { createClient } from "@/lib/supabase/server";
@@ -16,7 +17,7 @@ export async function POST() {
     const { cfg, redirectUri } = getThreadsClient();
     url = buildThreadsAuthorizeUrl(cfg, { redirectUri, state });
   } catch {
-    return relativeRedirect("/dashboard/social-accounts?error=" + encodeURIComponent("Threads app is not configured on the server"));
+    return relativeRedirect("/dashboard/social-accounts?error=" + encodeURIComponent((await getTranslations("msg"))("threadsNotConfigured")));
   }
   const res = NextResponse.redirect(url, 303);
   res.cookies.set(THREADS_STATE_COOKIE, encodeStateCookie(user.id, state), threadsStateCookieOptions);
