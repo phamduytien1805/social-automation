@@ -7,7 +7,8 @@ const USER = "00000000-0000-4000-8000-000000000001";
 
 type Params = Record<string, unknown> & { system: { text: string }[]; messages: { role: string; content: string }[]; output_config: Record<string, unknown> };
 function setup(response: unknown | Error, opts: { slot?: string | null } = {}) {
-  const create = vi.fn(async (_params: Params, _options: unknown) => {
+  const create = vi.fn(async (...args: [Params, unknown]) => {
+    void args;
     if (response instanceof Error) throw response;
     return response;
   });
