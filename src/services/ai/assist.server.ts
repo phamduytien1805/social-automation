@@ -1,13 +1,13 @@
 import "server-only";
-import Anthropic from "@anthropic-ai/sdk";
+import OpenAI from "openai";
 import { getServerEnv } from "@/lib/env.server";
-import { AI_LIMITS, AI_MESSAGES, type AiAction, type AssistResult } from "@/lib/ai/assist";
+import { AI_LIMITS, AI_MESSAGES, DEFAULT_AI_FALLBACK_MODELS, DEFAULT_AI_MODEL, type AiAction, type AssistResult } from "@/lib/ai/assist";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { adminError } from "@/lib/supabase/admin-error";
 import { runAssist, AI_TIMEOUT_MS, type AssistDeps } from "./assist";
 
 export function aiConfigured(): boolean {
-  return !!getServerEnv().ANTHROPIC_API_KEY;
+  return !!getServerEnv().OPENROUTER_API_KEY;
 }
 
 function usageStore(): AssistDeps["usage"] {
@@ -18,8 +18,8 @@ function usageStore(): AssistDeps["usage"] {
       if (error) throw adminError("reserve ai usage", error);
       return (data as string | null) ?? null;
     },
-    async finish(id, inputTokens, outputTokens) {
-      const { error } = await db.from("ai_usage").update({ input_tokens: inputTokens, output_tokens: outputTokens }).eq("id", id);
+    async finish(id, inputTokens, outputTokens, model) {
+      const { error } = await db.from("ai_usage").update({ input_tokens: inputTokens, output_tokens: outputTokens, model }).eq("id", id);
       if (error) throw adminError("record ai usage", error);
     },
   };
@@ -34,10 +34,22 @@ export async function loadBrandVoice(userId: string): Promise<string | null> {
 
 /** Production entry point: real SDK client, DB-backed rate limit. Returns "not configured" without any request when the key is unset. */
 export async function assistForUser(userId: string, raw: unknown): Promise<AssistResult> {
-  const apiKey = getServerEnv().ANTHROPIC_API_KEY;
+  const apiKey = getServerEnv().OPENROUTER_API_KEY;
   if (!apiKey) return { ok: false, code: "notConfigured", error: AI_MESSAGES.notConfigured };
-  const client = new Anthropic({ apiKey, timeout: AI_TIMEOUT_MS, maxRetries: 1 });
-  return runAssist({ client, usage: usageStore() }, userId, raw, await loadBrandVoice(userId));
+  const env = getServerEnv();
+  const client = new OpenAI({
+    apiKey,
+    baseURL: "https://openrouter.ai/api/v1",
+    timeout: AI_TIMEOUT_MS,
+    maxRetries: 1,
+    defaultHeaders: { "X-Title": "Social Publisher", "HTTP-Referer": env.APP_BASE_URL },
+  });
+  const fallbackList = env.AI_FALLBACK_MODELS ?? DEFAULT_AI_FALLBACK_MODELS.join(",");
+  const models = {
+    primary: env.AI_MODEL ?? DEFAULT_AI_MODEL,
+    fallbacks: fallbackList.split(",").map((m) => m.trim()).filter(Boolean),
+  };
+  return runAssist({ client, models, usage: usageStore() }, userId, raw, await loadBrandVoice(userId));
 }
 
 /** Saves (or clears, when blank) the brand voice, merging into user_config.config so other keys survive. */

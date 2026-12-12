@@ -2,6 +2,8 @@
 
 **Status update 2026-12-11 (Audit fixes A):** items marked FIXED below were implemented after the audit (see docs/PROGRESS.md, "Audit fixes A"). Items marked FIXED (B) were implemented in **Audit fixes B** (owner-approved: sign-up allowlist, alerts banner + email, 6 h missed-window cutoff, delete my account). Items marked FIXED (C) were implemented in **Audit fixes C** (owner-approved: AI caption assistant, duplicate post, search + filters, per-platform stats, week/day calendar, Facebook video reconnect hint). Everything else is as originally audited.
 
+Note 2026-12-12: the AI caption assistant (FIXED C) no longer uses Anthropic; it was replaced by OpenRouter via the `openai` SDK at owner request (see architecture.md section 11). Mentions of the earlier provider below are historical.
+
 Date: 2026-12-11. Read-only audit (no code, migration or config changed; only this file was created).
 Method: code trace UI -> server action/route -> service -> DB/RPC -> n8n template -> callback; local checks run; Meta docs fetched 2026-12-11.
 Legend: Status = COMPLETE / PARTIAL / MISSING / BROKEN / NOT APPLICABLE (N/A). Impact H/M/L. Priority P0 (security, data loss, core publishing broken) to P3 (future).

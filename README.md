@@ -7,7 +7,7 @@ Docs: `docs/PRD.md` (original requirements), `docs/architecture.md` (source of t
 ## Features
 - **Accounts:** connect Facebook Pages (and their linked Instagram accounts) and Threads; tokens are AES-256-GCM encrypted; needs-reconnect detection; Facebook video-permission hint.
 - **Composer:** base caption plus per-platform overrides, multi-image/video media manager (reorder, validation per platform), live platform previews, draft / schedule (your local time) / publish now, optimistic locking on edits.
-- **AI caption assistant (Claude):** per caption "Assist" panel: generate from a brief, rewrite (tone), adapt to platform, suggest hashtags, translate. Suggestions only, you choose Replace / Add to end, with Undo. Optional brand voice in Settings. Needs `ANTHROPIC_API_KEY`; 30 requests per hour per user.
+- **AI caption assistant (OpenRouter):** per caption "Assist" panel: generate from a brief, rewrite (tone), adapt to platform, suggest hashtags, translate. Suggestions only, you choose Replace / Add to end, with Undo. Optional brand voice in Settings. Needs `OPENROUTER_API_KEY` (optional `AI_MODEL`, `AI_FALLBACK_MODELS`); 30 requests per hour per user.
 - **Posts:** list with text search, status/platform tabs and date range; detail page with per-target status, retry, mark as published, reschedule/cancel, delete, **duplicate** (media is copied).
 - **History:** every publishing attempt with outcome/platform tabs, post search and date range.
 - **Calendar:** month, week and day views (mobile agenda fallback), times in your browser zone.
@@ -15,7 +15,7 @@ Docs: `docs/PRD.md` (original requirements), `docs/architecture.md` (source of t
 - **Reliability and safety:** scheduler heartbeat, 6 h missed-window cutoff, unknown-state handling, dashboard alert banner + digest e-mails (SMTP), sign-up allowlist, delete my account, per-user RLS on every table.
 
 ## Stack
-Next.js 16 (`proxy.ts` instead of middleware), React 19, TypeScript strict, Tailwind 4 + shadcn/ui (Swiss design system), Supabase, Zod, `@anthropic-ai/sdk`, nodemailer, Sentry (optional), Vitest. Publishing runs in one n8n workflow per user that the app generates and reconciles (`src/services/n8n/`). pg_cron calls `/api/internal/dispatch` every minute; Vercel Cron refreshes Threads tokens daily.
+Next.js 16 (`proxy.ts` instead of middleware), React 19, TypeScript strict, Tailwind 4 + shadcn/ui (Swiss design system), Supabase, Zod, `openai` (OpenRouter client), nodemailer, Sentry (optional), Vitest. Publishing runs in one n8n workflow per user that the app generates and reconciles (`src/services/n8n/`). pg_cron calls `/api/internal/dispatch` every minute; Vercel Cron refreshes Threads tokens daily.
 
 ## Prerequisites
 - Node 22 (`.nvmrc`): `source ~/.nvm/nvm.sh && nvm use`
@@ -50,7 +50,7 @@ Magic-link emails in local dev land in Mailpit: http://127.0.0.1:54324. Reset th
 - n8n: `N8N_BASE_URL`, `N8N_API_KEY`, `N8N_BASIC_AUTH_USER`, `N8N_BASIC_AUTH_PASSWORD`, `N8N_RETIRED_CREDENTIAL_GRACE_SECONDS`.
 - Internal: `INTERNAL_API_SECRET`, `CRON_SECRET`.
 - Access and alerts: `ALLOWED_EMAILS`, `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `SMTP_FROM`.
-- AI assistant: `ANTHROPIC_API_KEY` (server only).
+- AI assistant: `OPENROUTER_API_KEY` (server only); optional `AI_MODEL` (default `google/gemini-2.5-flash-lite`) and `AI_FALLBACK_MODELS` (comma list, default `qwen/qwen3.5-flash-02-23,openai/gpt-5-nano`).
 - Optional Sentry: `SENTRY_DSN`, `SENTRY_AUTH_TOKEN`, `SENTRY_ORG`, `SENTRY_PROJECT`.
 
 ## Scripts
@@ -66,10 +66,10 @@ Magic-link emails in local dev land in Mailpit: http://127.0.0.1:54324. Reset th
 | `pnpm secrets:reencrypt` | Re-encrypt stored secrets after a key rotation (dry run; `--apply`) |
 | `pnpm db:types` | Regenerate `src/types/database.ts` from the local DB |
 
-Tests never call real Meta, n8n or Anthropic APIs. CI (`.github/workflows/ci.yml`) runs typecheck, lint, unit tests, build and the RLS/integration tests.
+Tests never call real Meta, n8n or OpenRouter APIs. CI (`.github/workflows/ci.yml`) runs typecheck, lint, unit tests, build and the RLS/integration tests.
 
 ## Deployment and owner setup
-1. Vercel deploys every push (production on `main`). Set the env vars above in Vercel (at least the required server ones, `ALLOWED_EMAILS`, Meta/Threads, n8n, `CRON_SECRET`, SMTP for alerts, `ANTHROPIC_API_KEY` for the AI assistant).
+1. Vercel deploys every push (production on `main`). Set the env vars above in Vercel (at least the required server ones, `ALLOWED_EMAILS`, Meta/Threads, n8n, `CRON_SECRET`, SMTP for alerts, `OPENROUTER_API_KEY` for the AI assistant).
 2. Database: pushing migrations to `main` runs the DB migrations workflow, or `pnpm supabase link --project-ref <ref>` then `pnpm supabase db push --remote` (CLI v3 targets the local stack without `--remote`). Latest: `20261220000001_audit_fixes_c.sql` (AI usage + indexes).
 3. Supabase Auth: Site URL/Redirect URLs = your app, custom SMTP, paste `supabase/templates/*` email templates, enable the hooks `public.reject_password_sessions` (Custom Access Token) and `public.allowlist_signup` (Before User Created; also insert invited emails into `allowed_emails`).
 4. Scheduler: Vault secrets `dispatch_url` and `dispatch_secret` (= `CRON_SECRET`); see docs/PROGRESS.md Phase 6.

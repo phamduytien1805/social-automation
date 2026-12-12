@@ -144,7 +144,7 @@ export function AssistPanel({ subject, platform: fixedPlatform, text, fallbackTe
                   </Button>
                 )}
               </div>
-              <p className="type-meta">The text in this box{action === "generate" ? " is not sent; only your brief is" : " and your brand voice (Settings) are sent"} to Anthropic to produce suggestions. Nothing changes until you choose one.</p>
+              <p className="type-meta">The text in this box{action === "generate" ? " is not sent; only your brief is" : " and your brand voice (Settings) are sent"} to the AI service (OpenRouter) to produce suggestions. Nothing changes until you choose one.</p>
             </>
           )}
 

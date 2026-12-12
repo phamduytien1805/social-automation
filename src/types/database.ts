@@ -25,14 +25,14 @@ export type Database = {
           Tables: {
             "ai_usage": {
                   Row: {
-                    "action": string,"created_at": string,"id": string,"input_tokens": number | null,"output_tokens": number | null,"user_id": string
+                    "action": string,"created_at": string,"id": string,"input_tokens": number | null,"model": string | null,"output_tokens": number | null,"user_id": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "action": string,"created_at"?: string,"id"?: string,"input_tokens"?: number | null,"output_tokens"?: number | null,"user_id": string
+                    "action": string,"created_at"?: string,"id"?: string,"input_tokens"?: number | null,"model"?: string | null,"output_tokens"?: number | null,"user_id": string
                   }
                   Update: {
-                    "action"?: string,"created_at"?: string,"id"?: string,"input_tokens"?: number | null,"output_tokens"?: number | null,"user_id"?: string
+                    "action"?: string,"created_at"?: string,"id"?: string,"input_tokens"?: number | null,"model"?: string | null,"output_tokens"?: number | null,"user_id"?: string
                   }
                   Relationships: [
                     

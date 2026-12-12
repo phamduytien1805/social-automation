@@ -5,7 +5,9 @@
 import { z } from "zod";
 import { GENERIC_CAPTION_MAX, INSTAGRAM_CAPTION_MAX, INSTAGRAM_HASHTAG_MAX, THREADS_TEXT_MAX } from "@/lib/validation/caption";
 
-export const AI_MODEL = "claude-opus-5-5";
+/** Defaults for the OpenRouter models (overridable with env AI_MODEL / AI_FALLBACK_MODELS). */
+export const DEFAULT_AI_MODEL = "google/gemini-2.5-flash-lite";
+export const DEFAULT_AI_FALLBACK_MODELS = ["qwen/qwen3.5-flash-02-23", "openai/gpt-5-nano"] as const;
 export const AI_ACTIONS = ["generate", "rewrite", "adapt", "hashtags", "translate"] as const;
 export type AiAction = (typeof AI_ACTIONS)[number];
 export const AI_TONES = ["same", "shorter", "casual", "professional"] as const;
@@ -139,9 +141,11 @@ export const AI_MESSAGES = {
   refusal: "The AI could not help with this text. Try rewording it or changing the request.",
   empty: "The AI returned no usable suggestion. Try again.",
   truncated: "The AI ran out of room before finishing. Try a shorter text.",
+  unexpected: "The AI returned an unexpected answer. Try again.",
+  credits: "AI credits exhausted. Ask the owner to add credits to the OpenRouter account.",
   busy: "The AI service is busy right now. Wait a minute and try again.",
   timeout: "The AI took too long to answer. Try again.",
-  auth: "The AI assistant could not sign in to the AI service. Ask the owner to check ANTHROPIC_API_KEY.",
+  auth: "The AI assistant could not sign in to the AI service. Ask the owner to check OPENROUTER_API_KEY.",
   badRequest: "The request could not be processed. Try shorter or simpler text.",
   generic: "The AI assistant is unavailable right now. Try again later.",
 } as const;

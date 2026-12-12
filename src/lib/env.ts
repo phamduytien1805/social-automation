@@ -76,7 +76,10 @@ export const serverEnvSchema = z.object({
   SMTP_FROM: optionalString,
   // AI caption assistant (Audit fixes C). Server-only. Unset = the Assist panel shows "AI assistant is not configured" and
   // no request is ever made.
-  ANTHROPIC_API_KEY: optionalString,
+  // OpenRouter (OpenAI-compatible API). AI_MODEL = primary model, AI_FALLBACK_MODELS = comma list tried by OpenRouter if it fails.
+  OPENROUTER_API_KEY: optionalString,
+  AI_MODEL: optionalString,
+  AI_FALLBACK_MODELS: optionalString,
   // Sentry (optional, Phase 7). Unset SENTRY_DSN = no events leave the server. The auth token / org / project are only
   // read at BUILD time (next.config.ts) for source map upload; without the token the build skips the upload.
   SENTRY_DSN: optionalUrl,

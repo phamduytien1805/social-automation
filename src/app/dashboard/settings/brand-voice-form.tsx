@@ -18,10 +18,10 @@ export function BrandVoiceForm({ brandVoice, aiConfigured }: { brandVoice: strin
   }, [state]);
 
   return (
-    <Section eyebrow="Account" title="Brand voice" description="Optional style guidance for the AI caption assistant in the composer. It is sent to Anthropic together with the text you ask it to work on.">
+    <Section eyebrow="Account" title="Brand voice" description="Optional style guidance for the AI caption assistant in the composer. It is sent to the AI service (OpenRouter) together with the text you ask it to work on.">
       <form action={action} className="max-w-xl space-y-4">
         {state.error && <Notice tone="error">{state.error}</Notice>}
-        {!aiConfigured && <Notice>AI assistant is not configured on this server (ANTHROPIC_API_KEY), so the brand voice is stored but not used yet.</Notice>}
+        {!aiConfigured && <Notice>AI assistant is not configured on this server (OPENROUTER_API_KEY), so the brand voice is stored but not used yet.</Notice>}
         <div className="grid gap-1.5">
           <Label htmlFor="brand_voice">Brand voice</Label>
           <Textarea id="brand_voice" name="brand_voice" rows={4} maxLength={AI_LIMITS.brandVoice} defaultValue={brandVoice} placeholder="e.g. Friendly and direct. Short sentences. No exclamation marks. Say “you”, never “users”." />
