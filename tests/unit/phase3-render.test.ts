@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { hashWorkflow, renderWorkflow, TEMPLATE_VERSION, type RenderAccount } from "@/services/n8n/template";
+/** URL of a Graph node without the optional location suffix expression (template v6). */
+const stripLocation = (u: unknown) => String(u).replace(/^=/, "").replace(/\{\{[\s\S]*\}\}$/, "");
 
 const acc = (n: number): RenderAccount => ({
   socialAccountId: `00000000-0000-4000-8000-00000000000${n}`,
@@ -72,7 +74,7 @@ describe("renderWorkflow", () => {
     expect(byName("Report result").parameters.jsonBody).toContain("$execution.id");
     expect(byName("Report no credential").credentials!.httpHeaderAuth.id).toBe("cb-cred");
     const post = w.nodes.find((n) => n.name.startsWith("Post to "))! as unknown as Node;
-    expect(post.parameters.url).toBe("https://graph.facebook.com/v27.0/101/feed");
+    expect(stripLocation(post.parameters.url)).toBe("https://graph.facebook.com/v27.0/101/feed");
     expect(JSON.stringify(w)).not.toContain("APP_BASE_URL");
   });
 });

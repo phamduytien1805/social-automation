@@ -3,6 +3,8 @@ import { checkStoredObject, finalizeBodySchema, MEDIA_PATH_RE, uploadUrlBodySche
 import { FB_MIX_MESSAGE, facebookMixViolation, MEDIA_LIMITS, mediaIssueMessages, validateMediaSet, type MediaSetItem } from "@/lib/validation/media-set";
 import { validateCaption } from "@/lib/validation/caption";
 import { hashWorkflow, renderWorkflow, TEMPLATE_VERSION, type RenderAccount } from "@/services/n8n/template";
+/** URL of a Graph node without the optional location suffix expression (template v6). */
+const stripLocation = (u: unknown) => String(u).replace(/^=/, "").replace(/\{\{[\s\S]*\}\}$/, "");
 
 const img = (w = 1000, h = 1000): MediaSetItem => ({ type: "image", width: w, height: h });
 const vid = (ms: number | null): MediaSetItem => ({ type: "video", width: 1080, height: 1920, durationMs: ms });
@@ -102,7 +104,7 @@ const form = (n: string) => Object.fromEntries((node(n).parameters.bodyParameter
 
 describe("template v5: structure", () => {
   it("is version 5, deterministic, has unique names, valid links and no Code nodes", () => {
-    expect(TEMPLATE_VERSION).toBe(5);
+    expect(TEMPLATE_VERSION).toBe(6);
     const again = renderWorkflow({ templateVersion: 4, appBaseUrl: "https://app.example.com", graphVersion: "v25.0", webhookPath: "abc", webhookCredId: "wh", callbackCredId: "cb", accounts: [...accounts].reverse() });
     expect(hashWorkflow(again)).toBe(hashWorkflow(w));
     const names = w.nodes.map((n) => n.name);
@@ -186,7 +188,7 @@ describe("template v4: Facebook shapes", () => {
     expect(form("FB photo unpublished 101")).toEqual({ url: "={{ $json.media.url }}", published: "false" });
     expect(node("FB photo group 101").parameters.fieldsToSplitBy).toBe("target_id,caption");
     expect(conn("FB photos ok 101")).toEqual([["FB feed 101"], ["FB photos failed 101"]]);
-    expect(node("FB feed 101").parameters.url).toBe("https://graph.facebook.com/v25.0/101/feed");
+    expect(stripLocation(node("FB feed 101").parameters.url)).toBe("https://graph.facebook.com/v25.0/101/feed");
     expect(form("FB feed 101").attached_media).toBe("={{ JSON.stringify($json.appended_child_id.map(id => ({ media_fbid: id }))) }}");
     expect(conn("FB feed 101")).toEqual([["Report result"]]);
   });

@@ -6,12 +6,14 @@
  *   2+ images       -> per photo POST /{page}/photos (url, published=false) -> group the ids ->
  *                      POST /{page}/feed (message, attached_media=[{"media_fbid":..},..])
  *   video + others  -> failed with "Facebook posts can have photos or a single video, not both." (the app blocks it earlier)
+ * `place=<location page id>` is added to /photos (single), /feed (text) and the final /feed of the multi-photo shape, only
+ * when the target has a location (`location_id`, never set for videos; see kit.ts `locationSuffix`). Template v6.
  * All outputs go to the shared "Report result" node (published when the response has an id).
  */
 import { credRef, type N8nNode } from "./base";
 import { FB_MIX_MESSAGE } from "@/lib/validation/media-set";
 import { stableId } from "./ids";
-import { lnk, makeKit, x, type Conn } from "./kit";
+import { lnk, makeKit, withLocation, x, type Conn, type LocationParam } from "./kit";
 import { NODE } from "./base";
 
 export interface FacebookAccount {
@@ -24,6 +26,7 @@ export interface FacebookAccount {
 
 export const postNodeName = (a: FacebookAccount) => `Post to ${a.name} (${a.platformAccountId})`;
 export const photoNodeName = (a: FacebookAccount) => `Photo to ${a.platformAccountId}`;
+const PLACE: LocationParam = { splitName: NODE.split, param: "place" };
 export const hasMediaNodeName = (a: FacebookAccount) => `FB has media ${a.platformAccountId}`;
 
 /** Image post: POST /{page-id}/photos with `url` + `caption` (Meta fetches the signed URL). */
@@ -36,7 +39,7 @@ export function facebookPhotoNode(a: FacebookAccount, graphVersion: string, posi
     position,
     parameters: {
       method: "POST",
-      url: `https://graph.facebook.com/${graphVersion}/${a.platformAccountId}/photos`,
+      url: withLocation(`https://graph.facebook.com/${graphVersion}/${a.platformAccountId}/photos`, PLACE),
       authentication: "genericCredentialType",
       genericAuthType: "httpHeaderAuth",
       sendBody: true,
@@ -65,7 +68,7 @@ export function facebookPostNode(a: FacebookAccount, graphVersion: string, posit
     // The URL embeds the Page id of THIS branch (not the item's), so a branch can only ever post to its own Page.
     parameters: {
       method: "POST",
-      url: `https://graph.facebook.com/${graphVersion}/${a.platformAccountId}/feed`,
+      url: withLocation(`https://graph.facebook.com/${graphVersion}/${a.platformAccountId}/feed`, PLACE),
       authentication: "genericCredentialType",
       genericAuthType: "httpHeaderAuth",
       sendBody: true,
@@ -145,7 +148,7 @@ export function facebookBranch(
     k.http("feed", "POST", `${g}/feed`, [
       { name: "message", value: "={{ $json.caption }}" },
       { name: "attached_media", value: "={{ JSON.stringify($json.appended_child_id.map(id => ({ media_fbid: id }))) }}" },
-    ], [x(8), y + 360]),
+    ], [x(8), y + 360], PLACE),
     k.set("photos failed", { error: "={{ $json.appended_child_error.find(e => e) || 'Facebook could not upload one of the photos.' }}" }, [x(8), y + 480]),
   ];
 

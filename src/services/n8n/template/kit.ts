@@ -1,5 +1,5 @@
 /**
- * Node builders shared by the Facebook / Instagram / Threads branches (template v5).
+ * Node builders shared by the Facebook / Instagram / Threads branches (template v6).
  * Everything is native n8n nodes (IF, HTTP Request, Wait, Split Out, Set, Summarize): no Code nodes.
  *
  * The carousel pattern (verified live on the pinned n8n 1.123.x, see docs/architecture.md):
@@ -16,6 +16,21 @@ export interface Conn {
 }
 export const lnk = (node: string) => ({ node, type: "main" as const, index: 0 });
 export const x = (i: number) => 880 + i * 220;
+
+/**
+ * Optional location parameter appended to a Graph call's URL ONLY when the target has one.
+ * Why the URL and not a body parameter: n8n's key/value body always sends a parameter, even with an empty value or an empty
+ * name (verified live on n8n 1.123.x: `place=` is sent). An expression in the URL can leave the parameter out entirely.
+ * Graph accepts query-string parameters on POST requests. The id is numeric (validated server side) and URL-encoded anyway.
+ * It is read from the "Split targets" item (not `$json`) because Summarize/Split Out steps drop the field.
+ */
+export interface LocationParam {
+  splitName: string;
+  param: "place" | "location_id";
+}
+export const locationSuffix = (l: LocationParam) =>
+  `{{ $('${l.splitName}').item.json.location_id ? '?${l.param}=' + encodeURIComponent($('${l.splitName}').item.json.location_id) : '' }}`;
+export const withLocation = (url: string, l?: LocationParam) => (l ? `=${url}${locationSuffix(l)}` : url);
 
 export interface KitAccount {
   socialAccountId: string;
@@ -52,7 +67,7 @@ export function makeKit(label: "FB" | "IG" | "TH", a: KitAccount, appBaseUrl: st
     },
   });
 
-  const http = (key: string, method: "GET" | "POST", url: string, params: { name: string; value: string }[], pos: Pos): N8nNode => ({
+  const http = (key: string, method: "GET" | "POST", url: string, params: { name: string; value: string }[], pos: Pos, loc?: LocationParam): N8nNode => ({
     id: id(key),
     name: name(key),
     type: "n8n-nodes-base.httpRequest",
@@ -60,7 +75,7 @@ export function makeKit(label: "FB" | "IG" | "TH", a: KitAccount, appBaseUrl: st
     position: pos,
     parameters: {
       method,
-      url,
+      url: withLocation(url, loc),
       authentication: "genericCredentialType",
       genericAuthType: "httpHeaderAuth",
       ...(params.length ? { sendBody: true, contentType: "form-urlencoded", specifyBody: "keypair", bodyParameters: { parameters: params } } : {}),

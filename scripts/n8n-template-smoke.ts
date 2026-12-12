@@ -38,7 +38,11 @@ const targetDefs: [string, string, string, { url: string; type: string }[]][] = 
   ["ig-carousel-bad", IG, "17841", [img(1), { url: "https://example.test/bad.jpg", type: "image" }]], ["ig-image-errstat", IG, "17841", [{ url: "https://example.test/errstat.jpg", type: "image" }]], ["th-carousel-bad", TH, "99001", [img(1), { url: "https://example.test/bad.jpg", type: "image" }]],
   ["th-text", TH, "99001", []], ["th-image", TH, "99001", [img(1)]], ["th-video", TH, "99001", [vid(1)]], ["th-carousel-a", TH, "99001", [img(1), vid(2)]], ["th-carousel-b", TH, "99001", [img(3), img(4), img(5)]],
 ];
-const targets = targetDefs.map(([id, acct, pid, media]) => ({ target_id: id, post_id: `p-${id}`, platform: "x", social_account_id: acct, platform_account_id: pid, caption: `caption ${id}`, attempt_count: 1, platform_container_id: null, media }));
+// Targets that carry a location (template v6). Videos and Threads are included on purpose: the app never sends a
+// location_id for them, but even if one arrived the template must not tag Facebook videos, carousel children or Threads.
+const LOC = "108458769184485";
+const withLocation = new Set(["fb-none", "fb-photo", "fb-video", "fb-multi", "ig-image", "ig-reel", "ig-carousel-a", "th-image", "th-carousel-a"]);
+const targets = targetDefs.map(([id, acct, pid, media]) => ({ target_id: id, post_id: `p-${id}`, platform: "x", social_account_id: acct, platform_account_id: pid, caption: `caption ${id}`, attempt_count: 1, platform_container_id: null, media, location_id: withLocation.has(id) ? LOC : null }));
 
 function canned(name: string): string {
   const poll = "$runIndex === 0 ? 'IN_PROGRESS' : 'FINISHED'";
@@ -82,7 +86,9 @@ function neuter(nodes: Node[]): Node[] {
       const sent = jsonExpr ?? `{ ${params.map((p) => `${JSON.stringify(p.name)}: ${String(p.value).startsWith("=") ? String(p.value).replace(/^=\{\{\s*/, "").replace(/\s*\}\}$/, "") : JSON.stringify(p.value)}`).join(", ")} }`;
       // Evaluate the canned object into flat fields so downstream expressions read them like a real HTTP response.
       const keys = [...fields.matchAll(/(\w+):/g)].map((m) => m[1]);
-      return set([...keys.map((k): [string, string] => [k, `={{ (${fields}).${k} }}`]), ["_sent", `={{ JSON.stringify(${sent}) }}`]]);
+      // The (evaluated) request URL too: the optional location parameter lives in the URL (see kit.ts locationSuffix).
+      const urlValue = url.startsWith("=") ? url : `=${url.replace(/\{\{/g, "{ {")}`;
+      return set([...keys.map((k): [string, string] => [k, `={{ (${fields}).${k} }}`]), ["_sent", `={{ JSON.stringify(${sent}) }}`], ["_url", urlValue]]);
     }
     return n;
   });
@@ -145,6 +151,23 @@ async function main() {
     }
     // What the parent-container / feed calls were sent (per run item): children must be this target's own, in media order.
     const sentBy = (re: RegExp) => Object.entries<any>(run).filter(([n]) => re.test(n)).flatMap(([, runs]) => runs.flatMap((rr: any) => (rr.data?.main?.[0] ?? []).map((it: any) => JSON.parse(it.json._sent ?? "{}"))));
+    const urlsBy = (re: RegExp) => Object.entries<any>(run).filter(([n]) => re.test(n)).flatMap(([, runs]) => runs.flatMap((rr: any) => (rr.data?.main?.[0] ?? []).map((it: any) => ({ sent: JSON.parse(it.json._sent ?? "{}"), url: String(it.json._url ?? "") }))));
+    const urlOf = (re: RegExp, caption: string) => urlsBy(re).find((x) => x.sent.caption === caption || x.sent.message === caption)?.url;
+    const fbBase = "https://graph.facebook.com/v25.0/101";
+    const igBase = "https://graph.facebook.com/v25.0/17841/media";
+    ok(urlOf(/^Post to /, "caption fb-none") === `${fbBase}/feed?place=${LOC}`, "FB text post: ?place=<id> on /feed");
+    ok(urlOf(/^Photo to /, "caption fb-photo") === `${fbBase}/photos?place=${LOC}`, "FB single photo: ?place=<id> on /photos");
+    ok(urlsBy(/FB feed/)[0]?.url === `${fbBase}/feed?place=${LOC}`, "FB multi-photo feed: ?place=<id> (location survives the Split/Summarize steps)");
+    ok(urlsBy(/FB photo unpublished/).every((x) => x.url === `${fbBase}/photos`), "FB multi-photo uploads (published=false): no place");
+    ok(urlsBy(/^FB video \d+$/).length === 1 && urlsBy(/^FB video \d+$/).every((x) => x.url === `${fbBase}/videos`), "FB video: never tagged");
+    ok(urlOf(/IG container image/, "caption ig-image") === `${igBase}?location_id=${LOC}`, "IG image container: ?location_id=<id>");
+    ok(urlOf(/IG container reel/, "caption ig-reel") === `${igBase}?location_id=${LOC}`, "IG REELS container: ?location_id=<id>");
+    ok(urlOf(/IG container carousel/, "caption ig-carousel-a") === `${igBase}?location_id=${LOC}`, "IG CAROUSEL parent: ?location_id=<id> (survives the children flow)");
+    ok(urlOf(/IG container carousel/, "caption ig-carousel-b") === igBase, "IG carousel without a location: plain URL (no empty parameter)");
+    ok(urlsBy(/IG child 17841/).every((x) => x.url === igBase), "IG carousel children: never tagged");
+    ok(urlsBy(/^FB feed|^Post to |^Photo to |IG container image/).filter((x) => /caption (fb-none|fb-photo|ig-image)/.test(x.sent.caption ?? x.sent.message ?? "")).length >= 3, "tagged calls were recorded");
+    ok(urlsBy(/^TH /).every((x) => !/place|location/.test(x.url)), "Threads nodes: no location parameter at all");
+    ok(urlsBy(/IG container image/).filter((x) => x.sent.caption !== "caption ig-image").every((x) => x.url === igBase), "IG container without a location: plain URL");
     const carousels = sentBy(/IG container carousel/);
     ok(carousels.length === 2, `IG: 2 carousel parents created (got ${carousels.length})`);
     const byCaption = (arr: any[], c: string) => arr.find((x) => x.caption === c || x.text === c);

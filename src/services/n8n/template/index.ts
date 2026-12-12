@@ -13,11 +13,13 @@ import { igNames, instagramBranch, type InstagramAccount } from "./instagram";
 import { thNames, threadsBranch, type ThreadsAccount } from "./threads";
 
 /**
+ * v6: native location tagging (`place` on Facebook feed/photos, `location_id` on Instagram image/REELS/CAROUSEL containers,
+ *     only when the target has a location).
  * v5: retryOnFail (5 tries, 5 s apart) on every report node (results callback).
  * v4: multi-image carousels + video on all three platforms (media-shape branching, status polling for video).
  * v3: Threads branches. v2: Instagram branches, Facebook photo posts.
  */
-export const TEMPLATE_VERSION = 5;
+export const TEMPLATE_VERSION = 6;
 export type { FacebookAccount, InstagramAccount, ThreadsAccount };
 export type RenderAccount = FacebookAccount | InstagramAccount | ThreadsAccount;
 

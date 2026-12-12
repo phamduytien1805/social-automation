@@ -28,7 +28,7 @@ describe("item 1: Facebook scopes", () => {
 describe("item 2: report nodes retry (template v5)", () => {
   const acc = (platform: "facebook" | "instagram" | "threads", n: number): RenderAccount => ({ socialAccountId: `00000000-0000-4000-8000-0000000000${n}${n}`, platform, platformAccountId: `${n}000${n}`, name: `A${n}`, credentialId: `c${n}` });
   const w = renderWorkflow({ templateVersion: TEMPLATE_VERSION, appBaseUrl: "https://app.example.com", graphVersion: "v25.0", webhookPath: "p", webhookCredId: "wh", callbackCredId: "cb", accounts: [acc("facebook", 1), acc("instagram", 2), acc("threads", 3)] });
-  it("is version 5", () => expect(TEMPLATE_VERSION).toBe(5));
+  it("is version 6", () => expect(TEMPLATE_VERSION).toBe(6));
   it("every node posting to /api/internal/results retries 5 times, 5 s apart", () => {
     const reports = w.nodes.filter((n) => String((n.parameters as { url?: string }).url ?? "").endsWith("/api/internal/results"));
     expect(reports.length).toBe(2 + 2 * 2); // shared report + no-credential, ok + failed per IG and per Threads account

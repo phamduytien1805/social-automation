@@ -12,10 +12,12 @@
  * loop in different runs and would otherwise share one counter.
  * FINISHED -> POST /{ig}/media_publish (creation_id) -> GET /{media}?fields=permalink -> report.
  * Any failure goes to "IG report failed", which also reports the parent container id (C5) so it is kept on the target.
+ * `location_id=<location page id>` is added to the image, REELS and CAROUSEL-parent containers (never the carousel children)
+ * only when the target has a location (see kit.ts `locationSuffix`). Template v6.
  * Node names use only the numeric IG user id (never a display name) because they are referenced in expressions.
  */
 import { type N8nNode } from "./base";
-import { carouselChildren, lnk, makeKit, safe, TARGET, x, type Conn } from "./kit";
+import { carouselChildren, lnk, makeKit, safe, TARGET, x, type Conn, type LocationParam } from "./kit";
 
 export interface InstagramAccount {
   socialAccountId: string;
@@ -66,6 +68,7 @@ export function instagramBranch(
   const container = `$('${n.containerOk}').item.json.id`;
   const target = TARGET(o.splitName);
   const create = `${g}/${ig}/media`;
+  const loc: LocationParam = { splitName: o.splitName, param: "location_id" };
   const children = carouselChildren(k, {
     y: y + 360,
     createUrl: create,
@@ -89,19 +92,19 @@ export function instagramBranch(
     k.http("container image", "POST", create, [
       { name: "image_url", value: "={{ $json.media[0].url }}" },
       { name: "caption", value: "={{ $json.caption }}" },
-    ], [x(3), y + 120]),
+    ], [x(3), y + 120], loc),
     k.http("container reel", "POST", create, [
       { name: "media_type", value: "REELS" },
       { name: "video_url", value: "={{ $json.media[0].url }}" },
       { name: "caption", value: "={{ $json.caption }}" },
       { name: "share_to_feed", value: "true" },
-    ], [x(3), y]),
+    ], [x(3), y], loc),
     ...children.nodes,
     k.http("container carousel", "POST", create, [
       { name: "media_type", value: "CAROUSEL" },
       { name: "children", value: "={{ $json.appended_child_id.join(',') }}" },
       { name: "caption", value: "={{ $json.caption }}" },
-    ], [x(13), y + 420]),
+    ], [x(13), y + 420], loc),
     k.ifNode("container ok", "={{ $json.id }}", "exists", [x(4), y]),
     k.set("started", { started_ms: "={{ String(Date.now()) }}" }, [x(4), y + 60], true),
     k.wait("wait", WAIT_SECONDS, [x(5), y]),

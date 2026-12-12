@@ -4,6 +4,8 @@ import { checkInstagramAspect, finalizeBodySchema, fitWithin, padToInstagramRati
 import { normalizeError } from "@/services/publishing/error";
 import { createGraphClient } from "@/services/meta/graph";
 import { hashWorkflow, renderWorkflow, TEMPLATE_VERSION, type RenderAccount } from "@/services/n8n/template";
+/** URL of a Graph node without the optional location suffix expression (template v6). */
+const stripLocation = (u: unknown) => String(u).replace(/^=/, "").replace(/\{\{[\s\S]*\}\}$/, "");
 
 const U = "11111111-1111-4111-8111-111111111111";
 const F = "22222222-2222-4222-8222-222222222222";
@@ -99,10 +101,10 @@ describe("renderWorkflow with Instagram + photos (template v2)", () => {
   it("Facebook: single photo -> photos (url, caption); no media -> feed (message)", () => {
     expect(conn("FB has media 101")).toEqual([["FB is single 101"], ["Post to Page 1 (101)"]]);
     expect(conn("FB is video 101")).toEqual([["FB video 101"], ["Photo to 101"]]);
-    expect(byName("Post to Page 1 (101)").parameters.url).toBe("https://graph.facebook.com/v25.0/101/feed");
+    expect(stripLocation(byName("Post to Page 1 (101)").parameters.url)).toBe("https://graph.facebook.com/v25.0/101/feed");
     expect(byName("Post to Page 1 (101)").parameters.bodyParameters!.parameters.map((p) => p.name)).toEqual(["message"]);
     const photo = byName("Photo to 101");
-    expect(photo.parameters.url).toBe("https://graph.facebook.com/v25.0/101/photos");
+    expect(stripLocation(photo.parameters.url)).toBe("https://graph.facebook.com/v25.0/101/photos");
     expect(photo.parameters.bodyParameters!.parameters).toEqual([
       { name: "url", value: "={{ $json.media[0].url }}" },
       { name: "caption", value: "={{ $json.caption }}" },
@@ -112,7 +114,7 @@ describe("renderWorkflow with Instagram + photos (template v2)", () => {
   });
 
   it("Instagram: single image container -> wait -> status loop -> publish -> permalink -> report, failures to report failed", () => {
-    expect(byName("IG container image 17841").parameters.url).toBe("https://graph.facebook.com/v25.0/17841/media");
+    expect(stripLocation(byName("IG container image 17841").parameters.url)).toBe("https://graph.facebook.com/v25.0/17841/media");
     expect(byName("IG container image 17841").parameters.bodyParameters!.parameters.map((p) => p.name)).toEqual(["image_url", "caption"]);
     expect(byName("IG wait 17841").type).toBe("n8n-nodes-base.wait");
     expect(byName("IG wait 17841").parameters).toMatchObject({ amount: 10, unit: "seconds" });
