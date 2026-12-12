@@ -9,6 +9,7 @@ export default defineConfig({
       "@": r("./src"),
       // `server-only` throws outside the Next.js server bundle; stub it in tests.
       "server-only": r("./tests/stubs/server-only.ts"),
+      "next-intl/server": r("./tests/stubs/next-intl-server.ts"),
     },
   },
   test: {

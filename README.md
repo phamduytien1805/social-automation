@@ -13,6 +13,7 @@ Docs: `docs/PRD.md` (original requirements), `docs/architecture.md` (source of t
 - **History:** every publishing attempt with outcome/platform tabs, post search and date range.
 - **Calendar:** month, week and day views (mobile agenda fallback), times in your browser zone.
 - **Overview:** KPI tiles, upcoming scheduled, recent attempts and a per-platform success table (last 30 days).
+- **Languages:** English and Vietnamese UI (cookie or browser language, EN/VI switcher in the sidebar and on public pages); emails stay English.
 - **Reliability and safety:** scheduler heartbeat, 6 h missed-window cutoff, unknown-state handling, dashboard alert banner + digest e-mails (SMTP), open sign-up, delete my account, per-user RLS on every table.
 
 ## Stack
