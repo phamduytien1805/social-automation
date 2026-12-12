@@ -1,6 +1,7 @@
 "use client";
 
 import dynamic from "next/dynamic";
+import { useLocale, useTranslations } from "next-intl";
 import { useId, useRef, useState, useSyncExternalStore } from "react";
 import { Check, ChevronDown, ChevronUp, CircleAlert, Copy, Languages, Loader2, PenLine, Smile, Sparkles, Undo2, X } from "lucide-react";
 import { Notice } from "@/components/notice";
@@ -12,15 +13,14 @@ import { Sheet, SheetContent, SheetDescription, SheetTitle } from "@/components/
 import { Textarea } from "@/components/ui/textarea";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
+import { useServerMessage } from "@/i18n/client";
+import { formatNumber } from "@/i18n/format";
 import { AI_LIMITS, AI_MESSAGES, type AiPlatform, type Suggestion } from "@/lib/ai/assist";
 import {
-  announceFor,
-  CHIP_LABEL,
   chipAvailable,
   chipDisabledReason,
   QUICK_LANGUAGES,
   runningRequest,
-  TARGET_LABEL,
   visibleResult,
   type AssistTarget,
   type ChipId,
@@ -41,9 +41,14 @@ function useIsMobile() {
   return useSyncExternalStore(subscribeMedia, () => window.matchMedia(MOBILE_QUERY).matches, () => false);
 }
 
+function LoadingEmoji() {
+  const t = useTranslations("assist");
+  return <p className="flex h-72 items-center justify-center text-sm text-muted-foreground">{t("emojiLoading")}</p>;
+}
+
 const EmojiPickerBody = dynamic(() => import("./emoji-picker"), {
   ssr: false,
-  loading: () => <p className="flex h-72 items-center justify-center text-sm text-muted-foreground">Loading emoji…</p>,
+  loading: () => <LoadingEmoji />,
 });
 
 const ICON_BUTTON =
@@ -51,12 +56,15 @@ const ICON_BUTTON =
 
 /** Emoji button + picker (popover on desktop, bottom sheet below md) that inserts at the textarea caret. */
 function EmojiControl({ target, wrap }: { target: AssistTarget; wrap: React.RefObject<HTMLDivElement | null> }) {
+  const t = useTranslations("assist");
+  const locale = useLocale();
+  const targetLabel = t(`targets.${target}`);
   const { setText } = useAssist();
   const mobile = useIsMobile();
   const [open, setOpen] = useState(false);
   const caret = useRef<{ start: number; end: number } | null>(null);
   const restore = useRef<number | null>(null);
-  const subject = TARGET_LABEL[target].toLowerCase();
+  const subject = targetLabel.toLocaleLowerCase(locale);
   const textarea = () => wrap.current?.querySelector("textarea") ?? null;
 
   const onOpenChange = (o: boolean) => {
@@ -92,14 +100,14 @@ function EmojiControl({ target, wrap }: { target: AssistTarget; wrap: React.RefO
   };
 
   const button = (
-    <button type="button" aria-label={`Insert emoji in ${subject}`} aria-haspopup="dialog" onClick={mobile ? () => onOpenChange(true) : undefined} className={cn(ICON_BUTTON, "right-11", open && "bg-surface-2 text-foreground")}>
+    <button type="button" aria-label={t("insertEmojiIn", { subject })} aria-haspopup="dialog" onClick={mobile ? () => onOpenChange(true) : undefined} className={cn(ICON_BUTTON, "right-11", open && "bg-surface-2 text-foreground")}>
       <Smile aria-hidden className="size-4" />
     </button>
   );
   const tip = (trigger: React.ReactNode) => (
     <Tooltip>
       <TooltipTrigger asChild>{trigger}</TooltipTrigger>
-      <TooltipContent>Insert emoji</TooltipContent>
+      <TooltipContent>{t("insertEmoji")}</TooltipContent>
     </Tooltip>
   );
 
@@ -109,11 +117,11 @@ function EmojiControl({ target, wrap }: { target: AssistTarget; wrap: React.RefO
         {tip(button)}
         <Sheet open={open} onOpenChange={onOpenChange}>
           <SheetContent side="bottom" showCloseButton={false} className="max-h-[80vh] gap-0" onCloseAutoFocus={onCloseAutoFocus}>
-            <SheetTitle className="sr-only">Emoji · {TARGET_LABEL[target]}</SheetTitle>
-            <SheetDescription className="sr-only">Search or browse emoji, then choose one to insert at the cursor.</SheetDescription>
+            <SheetTitle className="sr-only">{t("emojiTitle", { target: targetLabel })}</SheetTitle>
+            <SheetDescription className="sr-only">{t("emojiDescription")}</SheetDescription>
             <div className="flex items-center justify-between border-b border-border py-2 pr-2 pl-4">
-              <p className="type-label flex items-center gap-1.5"><Smile aria-hidden className="size-3.5" /> Emoji · {TARGET_LABEL[target]}</p>
-              <Button type="button" variant="ghost" size="icon-sm" onClick={() => onOpenChange(false)}><X aria-hidden /><span className="sr-only">Close emoji picker</span></Button>
+              <p className="type-label flex items-center gap-1.5"><Smile aria-hidden className="size-3.5" /> {t("emojiTitle", { target: targetLabel })}</p>
+              <Button type="button" variant="ghost" size="icon-sm" onClick={() => onOpenChange(false)}><X aria-hidden /><span className="sr-only">{t("emojiClose")}</span></Button>
             </div>
             {open && <EmojiPickerBody onPick={pick} />}
           </SheetContent>
@@ -124,7 +132,7 @@ function EmojiControl({ target, wrap }: { target: AssistTarget; wrap: React.RefO
   return (
     <Popover open={open} onOpenChange={onOpenChange} modal>
       {tip(<PopoverTrigger asChild>{button}</PopoverTrigger>)}
-      <PopoverContent side="bottom" align="end" aria-label={`Emoji · ${TARGET_LABEL[target]}`} className="w-84 overflow-hidden p-0" onCloseAutoFocus={onCloseAutoFocus}>
+      <PopoverContent side="bottom" align="end" aria-label={t("emojiTitle", { target: targetLabel })} className="w-84 overflow-hidden p-0" onCloseAutoFocus={onCloseAutoFocus}>
         <EmojiPickerBody onPick={pick} />
       </PopoverContent>
     </Popover>
@@ -134,6 +142,9 @@ function EmojiControl({ target, wrap }: { target: AssistTarget; wrap: React.RefO
 const ONE_CLICK: ChipId[] = ["improve", "shorter", "casual", "professional", "adapt", "hashtags"];
 
 function SuggestionItem({ s, index, platforms, hashtagsOnly, onUse }: { s: Suggestion; index: number; platforms: AiPlatform[]; hashtagsOnly: boolean; onUse: () => void }) {
+  const t = useTranslations("assist");
+  const tm = useServerMessage();
+  const locale = useLocale();
   const [copied, setCopied] = useState(false);
   const tags = s.hashtags.join(" ");
   const tagsOnly = hashtagsOnly || !s.caption;
@@ -150,7 +161,7 @@ function SuggestionItem({ s, index, platforms, hashtagsOnly, onUse }: { s: Sugge
   };
   return (
     <li className="space-y-2 border border-border bg-background p-3">
-      <p className="type-eyebrow">Suggestion {index + 1}</p>
+      <p className="type-eyebrow">{t("suggestion", { n: index + 1 })}</p>
       {s.caption && <p className="text-sm break-words whitespace-pre-wrap">{s.caption}</p>}
       {(tagsOnly || (s.hashtags.length > 0 && !s.caption.includes("#"))) && tags && <p className="text-sm break-words text-muted-foreground">{tags}</p>}
       {s.note && <p className="type-meta">{s.note}</p>}
@@ -161,19 +172,19 @@ function SuggestionItem({ s, index, platforms, hashtagsOnly, onUse }: { s: Sugge
             return (
               <p key={p} className={cn("tabular text-xs", c.over ? "font-medium text-danger" : "text-muted-foreground")}>
                 {c.over && <CircleAlert aria-hidden className="mr-1 inline size-3.5 align-text-bottom" />}
-                {p[0].toUpperCase() + p.slice(1)}: {c.count.toLocaleString("en-US")} / {c.limit.toLocaleString("en-US")}
-                {p === "instagram" && ` · ${hashtagStat(measured).count}/${hashtagStat(measured).limit} hashtags`}
+                {p[0].toUpperCase() + p.slice(1)}: {formatNumber(locale, c.count)} / {formatNumber(locale, c.limit)}
+                {p === "instagram" && ` · ${t("hashtagMeter", { count: hashtagStat(measured).count, limit: hashtagStat(measured).limit })}`}
               </p>
             );
           })}
-          {problems.length > 0 && <p className="text-xs text-danger">{problems.join(" ")}</p>}
+          {problems.length > 0 && <p className="text-xs text-danger">{problems.map((m) => tm(m)).join(" ")}</p>}
         </div>
       )}
-      {!measured && tags && <p className="type-meta">{s.hashtags.length} hashtag{s.hashtags.length === 1 ? "" : "s"}</p>}
+      {!measured && tags && <p className="type-meta">{t("hashtagCount", { count: s.hashtags.length })}</p>}
       <div className="flex flex-wrap gap-2">
-        <Button type="button" size="sm" onClick={onUse}>{tagsOnly ? "Add hashtags" : "Use this"}</Button>
+        <Button type="button" size="sm" onClick={onUse}>{tagsOnly ? t("addHashtags") : t("useThis")}</Button>
         <Button type="button" size="sm" variant="outline" onClick={copy}>
-          {copied ? <Check aria-hidden /> : <Copy aria-hidden />} {copied ? "Copied" : "Copy"}
+          {copied ? <Check aria-hidden /> : <Copy aria-hidden />} {copied ? t("copied") : t("copy")}
         </Button>
       </div>
     </li>
@@ -182,6 +193,8 @@ function SuggestionItem({ s, index, platforms, hashtagsOnly, onUse }: { s: Sugge
 
 /** Popover / sheet body: options on top, results below. */
 function AssistPanel({ target, onClose }: { target: AssistTarget; onClose: () => void }) {
+  const t = useTranslations("assist");
+  const tm = useServerMessage();
   const uid = useId();
   const { state, platforms, texts, run, apply } = useAssist();
   const [translateOpen, setTranslateOpen] = useState(false);
@@ -190,7 +203,7 @@ function AssistPanel({ target, onClose }: { target: AssistTarget; onClose: () =>
   const [brief, setBrief] = useState("");
   const [optionsOpen, setOptionsOpen] = useState<boolean | null>(null);
 
-  const subject = TARGET_LABEL[target];
+  const subject = t(`targets.${target}`);
   const current = texts[target] ?? "";
   const box = visibleResult(state, target, current);
   const busy = !!runningRequest(state);
@@ -224,8 +237,8 @@ function AssistPanel({ target, onClose }: { target: AssistTarget; onClose: () =>
       onClick={onClick}
     >
       {runningChip === chip ? <Loader2 aria-hidden className="motion-safe:animate-spin" /> : extra?.icon}
-      {CHIP_LABEL[chip]}
-      {runningChip === chip && <span className="sr-only"> (working)</span>}
+      {t(`chips.${chip}`)}
+      {runningChip === chip && <span className="sr-only"> {t("working")}</span>}
     </Button>
   );
 
@@ -234,16 +247,16 @@ function AssistPanel({ target, onClose }: { target: AssistTarget; onClose: () =>
   return (
     <div className="flex max-h-[inherit] min-h-0 flex-col" onKeyDown={(e) => { if (e.key === "Enter" && (e.target as HTMLElement).tagName === "INPUT") e.preventDefault(); }}>
       <div className="flex items-center justify-between gap-2 border-b border-border py-2 pr-2 pl-4">
-        <p className="type-label flex items-center gap-1.5"><Sparkles aria-hidden className="size-3.5" /> AI assistant · {subject}</p>
-        <Button type="button" variant="ghost" size="icon-sm" onClick={onClose}><X aria-hidden /><span className="sr-only">Close AI assistant</span></Button>
+        <p className="type-label flex items-center gap-1.5"><Sparkles aria-hidden className="size-3.5" /> {t("panelTitle", { subject })}</p>
+        <Button type="button" variant="ghost" size="icon-sm" onClick={onClose}><X aria-hidden /><span className="sr-only">{t("close")}</span></Button>
       </div>
 
       <div className="min-h-0 flex-1 space-y-3 overflow-y-auto p-4">
         {hasResult && (
           <div className="flex items-center justify-between gap-2">
-            <p className="type-meta truncate">Last: {box.request.label}</p>
+            <p className="type-meta truncate">{t("last", { label: box.request.label })}</p>
             <Button type="button" size="sm" variant="ghost" aria-expanded={optionsShown} aria-controls={`${uid}-options`} onClick={() => setOptionsOpen(!optionsShown)}>
-              Other options {optionsShown ? <ChevronUp aria-hidden /> : <ChevronDown aria-hidden />}
+              {t("otherOptions")} {optionsShown ? <ChevronUp aria-hidden /> : <ChevronDown aria-hidden />}
             </Button>
           </div>
         )}
@@ -255,11 +268,11 @@ function AssistPanel({ target, onClose }: { target: AssistTarget; onClose: () =>
               {optionBtn("translate", () => { setTranslateOpen((o) => !o); setBriefOpen(false); }, { icon: <Languages aria-hidden />, expanded: translateOpen })}
               {optionBtn("brief", () => { setBriefOpen((o) => !o); setTranslateOpen(false); }, { icon: <PenLine aria-hidden />, expanded: briefOpen, always: true })}
             </div>
-            {noText && !briefOpen && <p className="type-meta">Write a caption to use these options, or choose Write from brief.</p>}
+            {noText && !briefOpen && <p className="type-meta">{t("writeFirst")}</p>}
 
             {translateOpen && (
-              <div role="group" aria-label="Translate" className="space-y-2 border border-border bg-surface-2 p-3">
-                <Label htmlFor={`${uid}-lang`}>Translate to</Label>
+              <div role="group" aria-label={t("translateGroup")} className="space-y-2 border border-border bg-surface-2 p-3">
+                <Label htmlFor={`${uid}-lang`}>{t("translateLabel")}</Label>
                 <div className="flex flex-wrap gap-1.5">
                   {QUICK_LANGUAGES.map((l) => (
                     <Button key={l.value} type="button" size="sm" variant="outline" disabled={busy || noText} onClick={() => go("translate", { language: l.value })}>{l.label}</Button>
@@ -271,30 +284,30 @@ function AssistPanel({ target, onClose }: { target: AssistTarget; onClose: () =>
                     autoFocus
                     value={language}
                     maxLength={AI_LIMITS.language}
-                    placeholder="Another language, e.g. Français"
+                    placeholder={t("languagePlaceholder")}
                     onChange={(e) => setLanguage(e.target.value)}
                     onKeyDown={(e) => inputKey(e, () => { if (!busy && !reason("translate", { language })) go("translate", { language }); })}
                   />
-                  <Button type="button" size="sm" className="h-10 shrink-0" disabled={busy || !!reason("translate", { language })} onClick={() => go("translate", { language })}>Translate</Button>
+                  <Button type="button" size="sm" className="h-10 shrink-0" disabled={busy || !!reason("translate", { language })} onClick={() => go("translate", { language })}>{t("chips.translate")}</Button>
                 </div>
               </div>
             )}
 
             {briefOpen && (
-              <div role="group" aria-label="Write from brief" className="space-y-2 border border-border bg-surface-2 p-3">
-                <Label htmlFor={`${uid}-brief`}>Short brief</Label>
+              <div role="group" aria-label={t("briefGroup")} className="space-y-2 border border-border bg-surface-2 p-3">
+                <Label htmlFor={`${uid}-brief`}>{t("briefLabel")}</Label>
                 <Textarea
                   id={`${uid}-brief`}
                   autoFocus
                   rows={3}
                   maxLength={AI_LIMITS.brief}
                   value={brief}
-                  placeholder="What is the post about? Audience, offer, link, mood…"
+                  placeholder={t("briefPlaceholder")}
                   onChange={(e) => setBrief(e.target.value)}
                 />
                 <div className="flex items-center gap-3">
-                  <Button type="button" size="sm" disabled={busy || !!reason("brief", { brief })} onClick={() => go("brief", { brief })}>Generate</Button>
-                  <span className="type-meta">Only the brief is sent, not the caption.</span>
+                  <Button type="button" size="sm" disabled={busy || !!reason("brief", { brief })} onClick={() => go("brief", { brief })}>{t("generate")}</Button>
+                  <span className="type-meta">{t("briefOnly")}</span>
                 </div>
               </div>
             )}
@@ -302,16 +315,16 @@ function AssistPanel({ target, onClose }: { target: AssistTarget; onClose: () =>
         )}
 
         <div role="status" aria-live="polite" className="space-y-3" aria-busy={box?.phase === "running"}>
-          <p className="sr-only">{announceFor(box)}</p>
+          <p className="sr-only">{!box ? "" : box.phase === "running" ? t("announceRunning") : box.phase === "error" ? t("announceError", { error: tm(box.error ?? "failed") }) : t("announceReady", { n: box.suggestions.length })}</p>
           {box?.phase === "running" && (
             <p className="flex items-center gap-2 text-sm text-muted-foreground">
-              <Loader2 aria-hidden className="size-4 motion-safe:animate-spin" /> Working on suggestions…
+              <Loader2 aria-hidden className="size-4 motion-safe:animate-spin" /> {t("workingOn")}
             </p>
           )}
-          {box?.phase === "error" && box.error && <Notice tone="error">{box.error}</Notice>}
+          {box?.phase === "error" && box.error && <Notice tone="error">{tm(box.error)}</Notice>}
           {box?.phase === "done" && (
             <>
-              {box.notice && <Notice>{box.notice}</Notice>}
+              {box.notice && <Notice>{tm(box.notice)}</Notice>}
               <ol className="space-y-3">
                 {box.suggestions.map((s, i) => (
                   <SuggestionItem key={`${box.runId}-${i}`} s={s} index={i} platforms={targetPlatforms} hashtagsOnly={box.request.action === "hashtags"} onUse={() => apply(s)} />
@@ -330,10 +343,13 @@ function AssistPanel({ target, onClose }: { target: AssistTarget; onClose: () =>
  * wrapper's `[&_textarea]:pr-24`, room for the emoji and AI buttons). Desktop: popover anchored to the button. Below md: the same panel in a bottom sheet.
  */
 export function AssistField({ target, children }: { target: AssistTarget; children: React.ReactNode }) {
+  const t = useTranslations("assist");
+  const tm = useServerMessage();
+  const locale = useLocale();
   const { configured, state, boxes, closeReason, openBox, close } = useAssist();
   const mobile = useIsMobile();
   const wrap = useRef<HTMLDivElement>(null);
-  const subject = TARGET_LABEL[target].toLowerCase();
+  const subject = t(`targets.${target}`).toLocaleLowerCase(locale);
   const open = configured && state.openTarget === target && boxes.includes(target);
   const working = open ? false : state.boxes[target]?.phase === "running";
 
@@ -348,7 +364,7 @@ export function AssistField({ target, children }: { target: AssistTarget; childr
   const button = (
     <button
       type="button"
-      aria-label={`AI assistant for ${subject}`}
+      aria-label={t("buttonFor", { subject })}
       aria-disabled={!configured || undefined}
       aria-busy={working || undefined}
       aria-haspopup="dialog"
@@ -366,7 +382,7 @@ export function AssistField({ target, children }: { target: AssistTarget; childr
   const tip = (trigger: React.ReactNode) => (
     <Tooltip>
       <TooltipTrigger asChild>{trigger}</TooltipTrigger>
-      <TooltipContent>{configured ? `AI assistant for ${subject}` : AI_MESSAGES.notConfigured}</TooltipContent>
+      <TooltipContent>{configured ? t("buttonFor", { subject }) : tm(AI_MESSAGES.notConfigured)}</TooltipContent>
     </Tooltip>
   );
 
@@ -380,8 +396,8 @@ export function AssistField({ target, children }: { target: AssistTarget; childr
           {configured && (
             <Sheet open={open} onOpenChange={onOpenChange}>
               <SheetContent side="bottom" showCloseButton={false} className="max-h-[70vh] gap-0" onCloseAutoFocus={onCloseAutoFocus}>
-                <SheetTitle className="sr-only">AI assistant · {TARGET_LABEL[target]}</SheetTitle>
-                <SheetDescription className="sr-only">Choose an option, then use or copy a suggestion.</SheetDescription>
+                <SheetTitle className="sr-only">{t("panelTitle", { subject: t(`targets.${target}`) })}</SheetTitle>
+                <SheetDescription className="sr-only">{t("sheetDescription")}</SheetDescription>
                 <AssistPanel target={target} onClose={close} />
               </SheetContent>
             </Sheet>
@@ -390,7 +406,7 @@ export function AssistField({ target, children }: { target: AssistTarget; childr
       ) : (
         <Popover open={open} onOpenChange={onOpenChange} modal>
           {tip(<PopoverTrigger asChild>{button}</PopoverTrigger>)}
-          <PopoverContent side="bottom" align="end" aria-label={`AI assistant · ${TARGET_LABEL[target]}`} className="flex max-h-[min(70vh,var(--radix-popover-content-available-height))] flex-col overflow-hidden p-0" onCloseAutoFocus={onCloseAutoFocus}>
+          <PopoverContent side="bottom" align="end" aria-label={t("panelTitle", { subject: t(`targets.${target}`) })} className="flex max-h-[min(70vh,var(--radix-popover-content-available-height))] flex-col overflow-hidden p-0" onCloseAutoFocus={onCloseAutoFocus}>
             <AssistPanel target={target} onClose={close} />
           </PopoverContent>
         </Popover>
@@ -401,13 +417,14 @@ export function AssistField({ target, children }: { target: AssistTarget; childr
 
 /** The "Applied · Undo" strip under a caption box (only while the box still holds the applied text). */
 export function AppliedBar({ target }: { target: AssistTarget }) {
+  const t = useTranslations("assist");
   const { state, texts, undo } = useAssist();
   const a = state.applied;
   if (!a || a.target !== target || (texts[target] ?? "") !== a.result) return null;
   return (
     <p role="status" className="flex items-center gap-3 border-l-2 border-success bg-surface-2 py-1.5 pl-3 text-sm">
-      <span>Applied · {a.verb.toLowerCase()}</span>
-      <Button type="button" size="sm" variant="ghost" onClick={undo}><Undo2 aria-hidden /> Undo</Button>
+      <span>{t("applied", { verb: a.verb === "Replaced" ? t("verbReplaced") : t("verbHashtags") })}</span>
+      <Button type="button" size="sm" variant="ghost" onClick={undo}><Undo2 aria-hidden /> {t("undo")}</Button>
     </p>
   );
 }

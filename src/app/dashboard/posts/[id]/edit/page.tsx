@@ -1,4 +1,5 @@
 import { notFound, redirect } from "next/navigation";
+import { getTranslations } from "next-intl/server";
 import { Notice } from "@/components/notice";
 import { PageHeader } from "@/components/page-header";
 import { canModifyScheduled, isEditablePost, type TargetStatus } from "@/lib/posts/logic";
@@ -13,6 +14,8 @@ export const dynamic = "force-dynamic";
 export default async function Page({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ error?: string; notice?: string }> }) {
   const { id } = await params;
   const sp = await searchParams;
+  const t = await getTranslations("composer");
+  const tc = await getTranslations("common");
   const supabase = await createClient();
   const { data: post } = await supabase
     .from("posts")
@@ -20,14 +23,14 @@ export default async function Page({ params, searchParams }: { params: Promise<{
     .eq("id", id)
     .maybeSingle();
   if (!post) notFound();
-  if (!isEditablePost(post.status as never) || (post.status === "scheduled" && !canModifyScheduled("scheduled", post.post_targets.map((t) => t.status as TargetStatus)))) {
-    redirect(`/dashboard/posts/${id}?error=${encodeURIComponent("Only drafts and scheduled posts that have not started publishing can be edited.")}`);
+  if (!isEditablePost(post.status as never) || (post.status === "scheduled" && !canModifyScheduled("scheduled", post.post_targets.map((tg) => tg.status as TargetStatus)))) {
+    redirect(`/dashboard/posts/${id}?error=${encodeURIComponent(t("editBlocked"))}`);
   }
 
   const accounts = await loadComposerAccounts(supabase);
-  const live = post.post_targets.filter((t) => t.status === "pending");
+  const live = post.post_targets.filter((tg) => tg.status === "pending");
   const overrides: Overrides = {};
-  for (const t of live) if (t.caption_override && !overrides[t.platform as Platform]) overrides[t.platform as Platform] = t.caption_override;
+  for (const tg of live) if (tg.caption_override && !overrides[tg.platform as Platform]) overrides[tg.platform as Platform] = tg.caption_override;
   const ordered = [...post.post_media].sort((a, b) => a.position - b.position);
   const { data: signed } = ordered.length ? await supabase.storage.from("post-media").createSignedUrls(ordered.map((m) => m.storage_path), 3600) : { data: [] };
   const urlByPath = new Map((signed ?? []).map((x) => [x.path, x.signedUrl]));
@@ -39,12 +42,12 @@ export default async function Page({ params, searchParams }: { params: Promise<{
   return (
     <div className="space-y-8">
       <PageHeader
-        eyebrow="Content"
-        title={post.status === "scheduled" ? "Edit scheduled post" : "Edit draft"}
-        description="Changes are saved when you press Save as draft, Schedule or Publish now."
+        eyebrow={tc("contentEyebrow")}
+        title={post.status === "scheduled" ? t("editScheduled") : t("editDraft")}
+        description={t("editDescription")}
       />
       {sp.notice && <Notice tone="success">{sp.notice}</Notice>}
-      <Composer accounts={accounts} aiConfigured={aiConfigured()} initialError={sp.error} initial={{ postId: post.id, version: post.version, caption: post.caption, overrides, accountIds: live.map((t) => t.social_account_id), media, scheduledAt: post.status === "scheduled" ? post.scheduled_at : null, location: post.location_id && post.location_name ? { id: post.location_id, name: post.location_name } : null }} />
+      <Composer accounts={accounts} aiConfigured={aiConfigured()} initialError={sp.error} initial={{ postId: post.id, version: post.version, caption: post.caption, overrides, accountIds: live.map((tg) => tg.social_account_id), media, scheduledAt: post.status === "scheduled" ? post.scheduled_at : null, location: post.location_id && post.location_name ? { id: post.location_id, name: post.location_name } : null }} />
     </div>
   );
 }

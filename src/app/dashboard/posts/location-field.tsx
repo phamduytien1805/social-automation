@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useId, useRef, useState } from "react";
+import { useTranslations } from "next-intl";
 import { Loader2, MapPin, X } from "lucide-react";
 import { Notice } from "@/components/notice";
 import { Input } from "@/components/ui/input";
@@ -14,13 +15,7 @@ type Status =
   | { kind: "ok"; places: PlaceOption[] }
   | { kind: "error"; reason: string };
 
-const ERROR_TEXT: Record<string, string> = {
-  unavailable: "Location search is unavailable right now. Try again in a moment.",
-  rate_limited: "Too many searches. Wait a minute and try again.",
-  not_configured: "Location search is not configured.",
-  invalid_query: "Type 2 to 80 characters.",
-  unauthorized: "Your session expired. Reload the page.",
-};
+const ERROR_KEYS = ["unavailable", "rate_limited", "not_configured", "invalid_query", "unauthorized"];
 
 /**
  * Location combobox (ARIA 1.2 combobox with a listbox popup). Posts two hidden fields, location_id and location_name.
@@ -41,6 +36,7 @@ export function LocationField({
   /** A selected Facebook Page (its token is tried first for the search). */
   facebookAccountId?: string;
 }) {
+  const t = useTranslations("location");
   const uid = useId();
   const inputId = `${uid}-input`;
   const listId = `${uid}-list`;
@@ -113,10 +109,15 @@ export function LocationField({
 
   const listVisible = open && query.trim().length >= 2;
   const avail = locationAvailability(platforms, media);
+  const availText = [
+    avail.tagged.length ? t("taggedOn", { names: avail.tagged.map((p) => (p === "facebook" ? "Facebook" : "Instagram")).join(t("and")) }) : t("notTagged"),
+    ...(avail.threadsSkipped ? [t("notThreads")] : []),
+    ...(avail.facebookVideoSkipped ? [t("notFbVideo")] : []),
+  ].join(" · ");
 
   return (
     <div className="space-y-2">
-      <Label htmlFor={inputId}>Location <span className="font-normal text-muted-foreground">(optional)</span></Label>
+      <Label htmlFor={inputId}>{t("label")} <span className="font-normal text-muted-foreground">{t("optional")}</span></Label>
       <input type="hidden" name="location_id" value={value?.id ?? ""} />
       <input type="hidden" name="location_name" value={value?.name ?? ""} />
 
@@ -124,7 +125,7 @@ export function LocationField({
         <div className="flex max-w-xl items-center gap-2 border border-input bg-surface-2 py-1 pr-1 pl-3 text-sm">
           <MapPin aria-hidden className="size-4 shrink-0" />
           <span className="min-w-0 flex-1 break-words">{value.name}</span>
-          <button type="button" onClick={clear} aria-label={`Remove location ${value.name}`} className="flex size-8 shrink-0 items-center justify-center rounded-sm transition-colors duration-150 hover:bg-background focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none">
+          <button type="button" onClick={clear} aria-label={t("remove", { name: value.name })} className="flex size-8 shrink-0 items-center justify-center rounded-sm transition-colors duration-150 hover:bg-background focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none">
             <X aria-hidden className="size-4" />
           </button>
         </div>
@@ -142,7 +143,7 @@ export function LocationField({
             aria-describedby={hintId}
             autoComplete="off"
             maxLength={80}
-            placeholder="Search a place, e.g. Ho Chi Minh City"
+            placeholder={t("placeholder")}
             className="pl-9"
             value={query}
             onChange={(e) => onInput(e.target.value)}
@@ -172,7 +173,7 @@ export function LocationField({
             }}
           />
           {listVisible && (
-            <ul id={listId} role="listbox" aria-label="Places" className="absolute z-20 mt-1 max-h-72 w-full overflow-auto border border-input bg-background">
+            <ul id={listId} role="listbox" aria-label={t("places")} className="absolute z-20 mt-1 max-h-72 w-full overflow-auto border border-input bg-background">
               {status.kind === "ok" && places.map((p, i) => (
                 <li
                   key={p.id}
@@ -195,21 +196,21 @@ export function LocationField({
 
       {!value && (
         <div id={hintId} role="status" aria-live="polite" className="type-meta max-w-xl">
-          {status.kind === "loading" && <span className="flex items-center gap-1.5"><Loader2 aria-hidden className="size-3.5 animate-spin" /> Searching…</span>}
-          {status.kind === "ok" && (places.length === 0 ? "No places found. Try another spelling or a nearby city." : `${places.length} place${places.length === 1 ? "" : "s"} found. Use the arrow keys, then Enter.`)}
-          {status.kind === "idle" && "Type at least 2 characters to search Facebook places."}
+          {status.kind === "loading" && <span className="flex items-center gap-1.5"><Loader2 aria-hidden className="size-3.5 animate-spin" /> {t("searching")}</span>}
+          {status.kind === "ok" && (places.length === 0 ? t("none") : t("found", { count: places.length }))}
+          {status.kind === "idle" && t("idle")}
         </div>
       )}
       {!value && status.kind === "error" && (
         <Notice tone={status.reason === "reconnect" ? "info" : "error"} className="max-w-xl">
           {status.reason === "reconnect" ? (
-            <>Reconnect Facebook to enable location search. <Link href="/dashboard/social-accounts" className="font-medium underline underline-offset-4">Open Accounts</Link></>
-          ) : (ERROR_TEXT[status.reason] ?? ERROR_TEXT.unavailable)}
+            <>{t("reconnect")} <Link href="/dashboard/social-accounts" className="font-medium underline underline-offset-4">{t("openAccounts")}</Link></>
+          ) : t(`errors.${ERROR_KEYS.includes(status.reason) ? status.reason : "unavailable"}`)}
         </Notice>
       )}
 
-      {value && platforms.length > 0 && <p className="type-meta">{avail.text}</p>}
-      {value && platforms.length === 0 && <p className="type-meta">Select accounts to see where the location is tagged.</p>}
+      {value && platforms.length > 0 && <p className="type-meta">{availText}</p>}
+      {value && platforms.length === 0 && <p className="type-meta">{t("selectAccounts")}</p>}
     </div>
   );
 }

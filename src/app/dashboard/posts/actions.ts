@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
+import { getServerMessage } from "@/i18n/server";
 import { redactString } from "@/lib/redact";
 import { parseLocationFields } from "@/lib/location";
 import { PLATFORMS, type Overrides } from "@/lib/validation/composer";
@@ -22,7 +23,11 @@ async function currentUser() {
   return { supabase, user };
 }
 
-const to = (path: string, key: "notice" | "error", text: string): never => redirect(`${path}?${key}=${encodeURIComponent(redactString(text))}`);
+/** Redirects with a notice/error. English service messages are translated into the request language here. */
+const to = async (path: string, key: "notice" | "error", text: string): Promise<never> => {
+  const tm = await getServerMessage();
+  return redirect(`${path}?${key}=${encodeURIComponent(redactString(tm(text)))}`);
+};
 
 /**
  * Composer submit. intent "draft" saves as a draft (a scheduled post is unscheduled), "schedule" saves and schedules at
@@ -111,7 +116,7 @@ async function ownedPost(postId: string) {
   return data ? { userId: user.id } : null;
 }
 
-function finish(postId: string, r: ActionResult): never {
+async function finish(postId: string, r: ActionResult): Promise<never> {
   revalidatePath("/dashboard/posts");
   revalidatePath(`/dashboard/posts/${postId}`);
   return to(`/dashboard/posts/${postId}`, r.ok ? "notice" : "error", r.ok ? r.message : r.error);
@@ -121,7 +126,7 @@ export async function retryTargetAction(formData: FormData) {
   const targetId = String(formData.get("target_id") ?? "");
   const t = await ownedTarget(targetId);
   if (!t) return to("/dashboard/posts", "error", "Target not found.");
-  finish(t.postId, await retryTargets(t.userId, t.postId, { targetIds: [targetId] }));
+  return finish(t.postId, await retryTargets(t.userId, t.postId, { targetIds: [targetId] }));
 }
 
 /** "Retry anyway" for an unknown target: the UI confirms the duplicate-post risk first. */
@@ -129,28 +134,28 @@ export async function retryUnknownTargetAction(formData: FormData) {
   const targetId = String(formData.get("target_id") ?? "");
   const t = await ownedTarget(targetId);
   if (!t) return to("/dashboard/posts", "error", "Target not found.");
-  finish(t.postId, await retryTargets(t.userId, t.postId, { targetIds: [targetId], includeUnknown: true }));
+  return finish(t.postId, await retryTargets(t.userId, t.postId, { targetIds: [targetId], includeUnknown: true }));
 }
 
 export async function retryAllFailedAction(formData: FormData) {
   const postId = String(formData.get("post_id") ?? "");
   const p = await ownedPost(postId);
   if (!p) return to("/dashboard/posts", "error", "Post not found.");
-  finish(postId, await retryTargets(p.userId, postId, {}));
+  return finish(postId, await retryTargets(p.userId, postId, {}));
 }
 
 export async function markPublishedAction(formData: FormData) {
   const targetId = String(formData.get("target_id") ?? "");
   const t = await ownedTarget(targetId);
   if (!t) return to("/dashboard/posts", "error", "Target not found.");
-  finish(t.postId, await markTargetPublished(t.userId, targetId, String(formData.get("url") ?? "")));
+  return finish(t.postId, await markTargetPublished(t.userId, targetId, String(formData.get("url") ?? "")));
 }
 
 export async function cancelTargetAction(formData: FormData) {
   const targetId = String(formData.get("target_id") ?? "");
   const t = await ownedTarget(targetId);
   if (!t) return to("/dashboard/posts", "error", "Target not found.");
-  finish(t.postId, await cancelTarget(t.userId, targetId));
+  return finish(t.postId, await cancelTarget(t.userId, targetId));
 }
 
 export async function deletePostAction(formData: FormData) {
@@ -173,7 +178,7 @@ export async function unscheduleAction(formData: FormData) {
   const postId = String(formData.get("post_id") ?? "");
   const p = await ownedPost(postId);
   if (!p) return to("/dashboard/posts", "error", "Post not found.");
-  finish(postId, await unschedulePost(p.userId, postId, versionOf(formData)));
+  return finish(postId, await unschedulePost(p.userId, postId, versionOf(formData)));
 }
 
 /** Scheduled -> cancelled. */
@@ -181,7 +186,7 @@ export async function cancelScheduledAction(formData: FormData) {
   const postId = String(formData.get("post_id") ?? "");
   const p = await ownedPost(postId);
   if (!p) return to("/dashboard/posts", "error", "Post not found.");
-  finish(postId, await cancelScheduledPost(p.userId, postId, versionOf(formData)));
+  return finish(postId, await cancelScheduledPost(p.userId, postId, versionOf(formData)));
 }
 
 /** Publish a scheduled post right now (same dispatch path). */
@@ -191,7 +196,7 @@ export async function publishNowAction(formData: FormData) {
   if (!p) return to("/dashboard/posts", "error", "Post not found.");
   const r = await publishDraft(p.userId, postId, undefined, { expectedVersion: versionOf(formData) });
   const warn = r.ok ? await videoPublishWarningForPost(p.userId, postId) : null;
-  finish(postId, r.ok && warn ? { ...r, message: `${r.message} ${warn}` } : r);
+  return finish(postId, r.ok && warn ? { ...r, message: `${r.message} ${warn}` } : r);
 }
 
 /** Change only the time of a scheduled post (`scheduled_at` is the UTC instant the browser computed from its local time). */
@@ -199,7 +204,7 @@ export async function rescheduleAction(formData: FormData) {
   const postId = String(formData.get("post_id") ?? "");
   const p = await ownedPost(postId);
   if (!p) return to("/dashboard/posts", "error", "Post not found.");
-  finish(postId, await schedulePost(p.userId, postId, String(formData.get("scheduled_at") ?? ""), { expectedVersion: versionOf(formData), timezone: String(formData.get("timezone") ?? "") }));
+  return finish(postId, await schedulePost(p.userId, postId, String(formData.get("scheduled_at") ?? ""), { expectedVersion: versionOf(formData), timezone: String(formData.get("timezone") ?? "") }));
 }
 
 /** Duplicate a post as a new draft (media is copied, not shared) and open it in the editor. */

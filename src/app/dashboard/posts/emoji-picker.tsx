@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { useLocale, useTranslations } from "next-intl";
 import { EmojiPicker, type SkinTone } from "frimousse";
 import { parseRecent, pushRecent } from "@/lib/emoji";
 
@@ -28,6 +29,8 @@ const cell = "flex size-9 cursor-pointer items-center justify-center rounded-md 
 
 /** Lazily loaded (next/dynamic) emoji picker body: recents, search, categories, skin tone. Data is self-hosted under /emojibase. */
 export default function EmojiPickerBody({ onPick, columns = 8 }: { onPick: (emoji: string) => void; columns?: number }) {
+  const t = useTranslations("emoji");
+  const locale = useLocale();
   const [recent, setRecent] = useState<string[]>(readRecent);
   const [tone, setTone] = useState<SkinTone>(readTone);
 
@@ -46,16 +49,17 @@ export default function EmojiPickerBody({ onPick, columns = 8 }: { onPick: (emoj
     <div className="flex flex-col">
       {recent.length > 0 && (
         <div className="border-b border-border px-3 py-2">
-          <p className="type-eyebrow mb-1">Recently used</p>
+          <p className="type-eyebrow mb-1">{t("recent")}</p>
           <div className="flex flex-wrap gap-0.5">
             {recent.map((e) => (
-              <button key={e} type="button" className={cell} aria-label={`Insert ${e}`} onClick={() => pick(e)}>{e}</button>
+              <button key={e} type="button" className={cell} aria-label={t("insert", { emoji: e })} onClick={() => pick(e)}>{e}</button>
             ))}
           </div>
         </div>
       )}
       <EmojiPicker.Root
         className="flex h-72 flex-col"
+        locale={locale}
         columns={columns}
         skinTone={tone}
         emojibaseUrl="/emojibase"
@@ -64,15 +68,15 @@ export default function EmojiPickerBody({ onPick, columns = 8 }: { onPick: (emoj
         <div className="flex items-center gap-2 border-b border-border p-2">
           <EmojiPicker.Search
             autoFocus
-            aria-label="Search emoji"
-            placeholder="Search emoji"
+            aria-label={t("search")}
+            placeholder={t("search")}
             onKeyDown={(e) => { if (e.key === "Enter") e.preventDefault(); }}
             className="h-10 min-w-0 flex-1 rounded-md border border-input bg-background px-3 text-sm outline-none placeholder:text-muted-foreground focus-visible:border-foreground focus-visible:ring-2 focus-visible:ring-ring"
           />
           <button
             type="button"
             className={cell}
-            aria-label={`Skin tone: ${tone === "none" ? "default" : tone}. Change`}
+            aria-label={t("skinTone", { tone: t(`tones.${tone}`) })}
             onClick={() => {
               const next = TONES[(TONES.indexOf(tone) + 1) % TONES.length];
               setTone(next);
@@ -87,8 +91,8 @@ export default function EmojiPickerBody({ onPick, columns = 8 }: { onPick: (emoj
           </button>
         </div>
         <EmojiPicker.Viewport className="relative min-h-0 flex-1 outline-none">
-          <EmojiPicker.Loading className="absolute inset-0 flex items-center justify-center text-sm text-muted-foreground">Loading…</EmojiPicker.Loading>
-          <EmojiPicker.Empty className="absolute inset-0 flex items-center justify-center text-sm text-muted-foreground">No emoji found</EmojiPicker.Empty>
+          <EmojiPicker.Loading className="absolute inset-0 flex items-center justify-center text-sm text-muted-foreground">{t("loading")}</EmojiPicker.Loading>
+          <EmojiPicker.Empty className="absolute inset-0 flex items-center justify-center text-sm text-muted-foreground">{t("empty")}</EmojiPicker.Empty>
           <EmojiPicker.List
             className="select-none pb-2"
             components={{

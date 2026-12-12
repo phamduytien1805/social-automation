@@ -1,7 +1,9 @@
 "use client";
 
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
+import { useTranslations } from "next-intl";
 import { ArrowLeft, ArrowRight, CircleAlert, ImagePlus, LoaderCircle, RotateCw, Video, X } from "lucide-react";
+import { useServerMessage } from "@/i18n/client";
 import { Notice } from "@/components/notice";
 import { Button } from "@/components/ui/button";
 import { prepareImage } from "@/lib/media/client-image";
@@ -63,6 +65,8 @@ async function uploadFile(kind: MediaKind, ext: string, body: Blob, dims: { widt
 
 /** State + upload logic for the media list. `igSelected` decides whether an out-of-range image ratio asks for padding. */
 export function useMediaEntries(initial: InitialMedia[] | undefined, igSelected: boolean) {
+  const t = useTranslations("media");
+  const tm = useServerMessage();
   const [entries, setEntries] = useState<MediaEntry[]>(() =>
     (initial ?? []).map((m) => ({ key: newKey(), kind: m.type, status: "ready", mediaId: m.id, previewUrl: m.url, width: m.width, height: m.height, durationMs: m.durationMs, attached: true })),
   );
@@ -89,7 +93,7 @@ export function useMediaEntries(initial: InitialMedia[] | undefined, igSelected:
           const prepared = await prepareImage(file, { pad });
           url = URL.createObjectURL(prepared.blob);
           if (prepared.ratioError && !pad && igRef.current) {
-            patch(key, { status: "fix", error: prepared.ratioError, previewUrl: url, width: prepared.width, height: prepared.height });
+            patch(key, { status: "fix", error: tm(prepared.ratioError), previewUrl: url, width: prepared.width, height: prepared.height });
             return;
           }
           patch(key, { previewUrl: url, width: prepared.width, height: prepared.height });
@@ -114,10 +118,10 @@ export function useMediaEntries(initial: InitialMedia[] | undefined, igSelected:
         // is simply no longer listed and the server removes it on save.
         if (replaces && replaces.id !== id && !replaces.attached) void fetch(`/api/media/${replaces.id}`, { method: "DELETE" }).catch(() => undefined);
       } catch (e) {
-        if (!removed.current.has(key)) patch(key, { status: "error", error: e instanceof Error ? e.message : "Could not process the file", previewUrl: url });
+        if (!removed.current.has(key)) patch(key, { status: "error", error: tm(e instanceof Error ? e.message : "Could not process the file"), previewUrl: url });
       }
     },
-    [patch],
+    [patch, tm],
   );
 
   const addFiles = useCallback(
@@ -128,17 +132,17 @@ export function useMediaEntries(initial: InitialMedia[] | undefined, igSelected:
       for (const f of files) {
         const k = detectKind(f);
         if (k === "image" || k === "video") accepted.push({ file: f, kind: k });
-        else problems.push(k === "unsupported-video" ? `${f.name}: only MP4 and MOV videos are accepted.` : `${f.name}: not an image or video.`);
+        else problems.push(k === "unsupported-video" ? t("onlyMp4MovFile", { name: f.name }) : t("notMedia", { name: f.name }));
       }
       const { accepted: n, dropped } = remainingSlots(entriesRef.current.length, accepted.length);
-      if (dropped > 0) problems.push(`A post can have at most ${MEDIA_LIMITS.maxItems} items; ${dropped} file${dropped === 1 ? " was" : "s were"} not added.`);
+      if (dropped > 0) problems.push(t("tooMany", { max: MEDIA_LIMITS.maxItems, dropped }));
       if (problems.length) setNotice(problems.join(" "));
       const take = accepted.slice(0, n).map((a) => ({ ...a, key: newKey() }));
       if (!take.length) return;
       setEntries((l) => [...l, ...take.map((t): MediaEntry => ({ key: t.key, kind: t.kind, status: "uploading", previewUrl: "", width: null, height: null, durationMs: null, attached: false, file: t.file }))]);
       for (const t of take) void process(t.key, t.file, t.kind, false);
     },
-    [process],
+    [process, t],
   );
 
   const retry = (key: string, pad = false) => {
@@ -158,14 +162,14 @@ export function useMediaEntries(initial: InitialMedia[] | undefined, igSelected:
           if (!res.ok) throw new Error();
           file = new File([await res.blob()], "image.jpg", { type: "image/jpeg" });
         } catch {
-          patch(key, { status: "error", error: "Could not load this image to pad it. Remove it and add it again." });
+          patch(key, { status: "error", error: tm("Could not load this image to pad it. Remove it and add it again.") });
           return;
         }
         patch(key, { file });
       }
       await process(key, file, "image", true);
     },
-    [patch, process],
+    [patch, process, tm],
   );
   const padAll = () => {
     for (const e of entriesRef.current) if (needsIgPad(e)) void padToFit(e.key);
@@ -209,6 +213,8 @@ interface Props {
 }
 
 export function MediaManager({ manager, issues, issuesId }: Props) {
+  const t = useTranslations("media");
+  const tm = useServerMessage();
   const { entries, notice, addFiles, retry, padToFit, padAll, remove, move, moveTo, igSelected } = manager;
   const padCount = igSelected ? entries.filter(needsIgPad).length : 0;
   const inputId = useId();
@@ -221,12 +227,12 @@ export function MediaManager({ manager, issues, issuesId }: Props) {
 
   const moveBtn = (key: string, i: number, delta: number) => {
     move(key, delta);
-    setLive(`Item ${i + 1} moved to position ${i + 1 + delta} of ${count}.`);
+    setLive(t("moved", { from: i + 1, to: i + 1 + delta, count }));
   };
 
   return (
     <div className="space-y-3">
-      <p className="type-label">Images and videos <span className="font-normal text-muted-foreground">(up to {MEDIA_LIMITS.maxItems}; optional for Facebook and Threads, Instagram needs at least one)</span></p>
+      <p className="type-label">{t("heading")} <span className="font-normal text-muted-foreground">{t("headingHint", { max: MEDIA_LIMITS.maxItems })}</span></p>
 
       <div
         onDragOver={(e) => { if (dragKey === null && e.dataTransfer.types.includes("Files")) { e.preventDefault(); setOver(true); } }}
@@ -250,14 +256,14 @@ export function MediaManager({ manager, issues, issuesId }: Props) {
         />
         <div className="flex flex-wrap items-center gap-3">
           <Button type="button" variant="outline" disabled={full} onClick={() => fileRef.current?.click()}>
-            <ImagePlus /> {entries.length ? "Add more" : "Choose images or videos"}
+            <ImagePlus /> {entries.length ? t("addMore") : t("choose")}
           </Button>
-          <span className="type-meta">{count}/{MEDIA_LIMITS.maxItems} · or drop files here</span>
+          <span className="type-meta">{count}/{MEDIA_LIMITS.maxItems} · {t("dropHere")}</span>
         </div>
-        <p className="type-meta">Images are converted to JPEG in your browser (longest side 1440 px, max 8 MB). Videos: MP4 or MOV, max 50 MB, uploaded as they are. Instagram images: ratio 4:5 to 1.91:1.</p>
+        <p className="type-meta">{t("rules")}</p>
 
         {entries.length > 0 && (
-          <ol aria-label="Media in publishing order" className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+          <ol aria-label={t("listLabel")} className="grid grid-cols-2 gap-3 sm:grid-cols-3">
             {entries.map((e, i) => (
               <li
                 key={e.key}
@@ -273,22 +279,22 @@ export function MediaManager({ manager, issues, issuesId }: Props) {
                   <span className="tabular absolute top-1 left-1 bg-background px-1.5 text-xs font-semibold border border-border">{i + 1}</span>
                   {e.kind === "video" && (
                     <span className="tabular absolute right-1 bottom-1 flex items-center gap-1 border border-border bg-background px-1.5 text-xs">
-                      <Video aria-hidden className="size-3" /><span className="sr-only">Video </span>{formatDuration(e.durationMs) || "video"}
+                      <Video aria-hidden className="size-3" /><span className="sr-only">{t("video")} </span>{formatDuration(e.durationMs) || t("videoLower")}
                     </span>
                   )}
                 </div>
                 <div className="min-h-9 space-y-1 px-2 py-1.5 text-xs">
-                  {e.status === "uploading" && <p role="status" className="flex items-center gap-1.5 text-muted-foreground"><LoaderCircle aria-hidden className="size-3.5 animate-spin" /> {e.kind === "video" ? "Uploading video…" : "Processing…"}</p>}
-                  {e.status === "ready" && <p className="text-muted-foreground">{e.kind === "video" ? "Video" : "Image"} · ready</p>}
+                  {e.status === "uploading" && <p role="status" className="flex items-center gap-1.5 text-muted-foreground"><LoaderCircle aria-hidden className="size-3.5 animate-spin" /> {e.kind === "video" ? t("uploadingVideo") : t("processing")}</p>}
+                  {e.status === "ready" && <p className="text-muted-foreground">{t("ready", { kind: e.kind })}</p>}
                   {(e.status === "error" || e.status === "fix") && <p role="alert" className="flex items-start gap-1.5 text-danger"><CircleAlert aria-hidden className="mt-0.5 size-3.5 shrink-0" /><span className="break-words">{e.error}</span></p>}
                 </div>
                 <div className="mt-auto flex flex-wrap items-center gap-1 border-t border-border p-1">
-                  <Button type="button" variant="ghost" size="icon-sm" aria-label={`Move item ${i + 1} earlier`} disabled={i === 0} onClick={() => moveBtn(e.key, i, -1)}><ArrowLeft /></Button>
-                  <Button type="button" variant="ghost" size="icon-sm" aria-label={`Move item ${i + 1} later`} disabled={i === count - 1} onClick={() => moveBtn(e.key, i, 1)}><ArrowRight /></Button>
-                  {e.status === "error" && e.file && <Button type="button" variant="outline" size="sm" onClick={() => retry(e.key)}><RotateCw /> Retry</Button>}
-                  {e.status === "fix" && <Button type="button" variant="outline" size="sm" onClick={() => retry(e.key, true)}>Pad to fit</Button>}
-                  {igSelected && needsIgPad(e) && <Button type="button" variant="outline" size="sm" onClick={() => void padToFit(e.key)}>Pad to fit</Button>}
-                  <Button type="button" variant="ghost" size="icon-sm" className="ml-auto" aria-label={`Remove item ${i + 1}`} onClick={() => remove(e.key)}><X /></Button>
+                  <Button type="button" variant="ghost" size="icon-sm" aria-label={t("moveEarlier", { n: i + 1 })} disabled={i === 0} onClick={() => moveBtn(e.key, i, -1)}><ArrowLeft /></Button>
+                  <Button type="button" variant="ghost" size="icon-sm" aria-label={t("moveLater", { n: i + 1 })} disabled={i === count - 1} onClick={() => moveBtn(e.key, i, 1)}><ArrowRight /></Button>
+                  {e.status === "error" && e.file && <Button type="button" variant="outline" size="sm" onClick={() => retry(e.key)}><RotateCw /> {t("retry")}</Button>}
+                  {e.status === "fix" && <Button type="button" variant="outline" size="sm" onClick={() => retry(e.key, true)}>{t("padToFit")}</Button>}
+                  {igSelected && needsIgPad(e) && <Button type="button" variant="outline" size="sm" onClick={() => void padToFit(e.key)}>{t("padToFit")}</Button>}
+                  <Button type="button" variant="ghost" size="icon-sm" className="ml-auto" aria-label={t("remove", { n: i + 1 })} onClick={() => remove(e.key)}><X /></Button>
                 </div>
               </li>
             ))}
@@ -301,18 +307,18 @@ export function MediaManager({ manager, issues, issuesId }: Props) {
       <div id={issuesId}>
         {issues.length > 0 && (
           <Notice tone="error">
-            <p className="font-medium">Fix these before publishing or scheduling (saving a draft is still possible):</p>
+            <p className="font-medium">{t("fixHeading")}</p>
             <ul className="mt-1 space-y-1">
               {issues.map((g) => (
                 <li key={g.label}>
                   <span className="font-medium">{g.label}</span>
-                  <ul className="list-disc pl-5">{g.messages.map((m) => <li key={m}>{m}</li>)}</ul>
+                  <ul className="list-disc pl-5">{g.messages.map((m) => <li key={m}>{tm(m)}</li>)}</ul>
                 </li>
               ))}
             </ul>
             {padCount > 0 && (
               <Button type="button" variant="outline" size="sm" className="mt-2" onClick={padAll}>
-                Pad {padCount === 1 ? "image" : `all ${padCount} images`} to fit Instagram
+                {padCount === 1 ? t("padOne") : t("padAll", { n: padCount })}
               </Button>
             )}
           </Notice>

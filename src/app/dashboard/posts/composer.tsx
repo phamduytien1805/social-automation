@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { Plug } from "lucide-react";
+import { useLocale, useTranslations } from "next-intl";
 import { EmptyState } from "@/components/empty-state";
 import { useActionState, useId, useMemo, useState, useSyncExternalStore } from "react";
 import { Notice } from "@/components/notice";
@@ -10,6 +11,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
+import { useServerMessage } from "@/i18n/client";
 import { accountsNeedingVideoReconnect, VIDEO_RECONNECT_MESSAGE } from "@/lib/accounts";
 import { groupIssues } from "@/lib/media/items";
 import { countHashtags, GENERIC_CAPTION_MAX, INSTAGRAM_CAPTION_MAX, INSTAGRAM_HASHTAG_MAX, THREADS_TEXT_MAX, threadsLength } from "@/lib/validation/caption";
@@ -50,17 +52,16 @@ export interface ComposerInitial {
 
 const subscribe = () => () => {};
 
-const LABEL: Record<Platform, string> = { facebook: "Facebook Page", instagram: "Instagram", threads: "Threads" };
-
 function Counter({ platform, text }: { platform: Platform; text: string }) {
+  const t = useTranslations("composer");
   if (platform === "instagram") {
     const over = text.length > INSTAGRAM_CAPTION_MAX || countHashtags(text) > INSTAGRAM_HASHTAG_MAX;
-    return <p className={`text-xs ${over ? "text-danger" : "text-muted-foreground"}`}>Instagram: {text.length}/{INSTAGRAM_CAPTION_MAX} characters, {countHashtags(text)}/{INSTAGRAM_HASHTAG_MAX} hashtags</p>;
+    return <p className={`text-xs ${over ? "text-danger" : "text-muted-foreground"}`}>{t("counterInstagram", { chars: text.length, charMax: INSTAGRAM_CAPTION_MAX, tags: countHashtags(text), tagMax: INSTAGRAM_HASHTAG_MAX })}</p>;
   }
   if (platform === "threads") {
-    return <p className={`text-xs ${threadsLength(text) > THREADS_TEXT_MAX ? "text-danger" : "text-muted-foreground"}`}>Threads: {threadsLength(text)}/{THREADS_TEXT_MAX} characters</p>;
+    return <p className={`text-xs ${threadsLength(text) > THREADS_TEXT_MAX ? "text-danger" : "text-muted-foreground"}`}>{t("counterChars", { platform: "Threads", count: threadsLength(text), max: THREADS_TEXT_MAX })}</p>;
   }
-  return <p className={`text-xs ${text.length > GENERIC_CAPTION_MAX ? "text-danger" : "text-muted-foreground"}`}>Facebook: {text.length}/{GENERIC_CAPTION_MAX} characters</p>;
+  return <p className={`text-xs ${text.length > GENERIC_CAPTION_MAX ? "text-danger" : "text-muted-foreground"}`}>{t("counterChars", { platform: "Facebook", count: text.length, max: GENERIC_CAPTION_MAX })}</p>;
 }
 
 function Eyebrow({ n, children }: { n: string; children: React.ReactNode }) {
@@ -73,6 +74,11 @@ function Eyebrow({ n, children }: { n: string; children: React.ReactNode }) {
 }
 
 export function Composer({ accounts, initial, initialError, aiConfigured }: { accounts: ComposerAccount[]; initial?: ComposerInitial; initialError?: string; aiConfigured: boolean }) {
+  const t = useTranslations("composer");
+  const tm = useServerMessage();
+  const locale = useLocale();
+  const LABEL = (p: Platform) => t(`platformLabel.${p}`);
+  const tMedia = useTranslations("media");
   const [caption, setCaption] = useState(initial?.caption ?? "");
   const [overrides, setOverrides] = useState<Overrides>(initial?.overrides ?? {});
   const [openOverrides, setOpenOverrides] = useState<Platform[]>(PLATFORMS.filter((p) => initial?.overrides[p]));
@@ -97,9 +103,9 @@ export function Composer({ accounts, initial, initialError, aiConfigured }: { ac
   const hasMedia = ready.length > 0;
   const mediaIssues = useMemo(() => validateMediaSet(toSetItems(manager.entries), platforms), [manager.entries, platforms]);
   const brokenCount = manager.entries.filter((e) => e.status === "error" || e.status === "fix").length;
-  const brokenMessage = brokenCount ? `${brokenCount} item${brokenCount === 1 ? " has" : "s have"} a problem: retry, fix or remove ${brokenCount === 1 ? "it" : "them"}.` : null;
+  const brokenMessage = brokenCount ? tMedia("broken", { count: brokenCount }) : null;
   const mediaBlocking = [...mediaIssueMessages(mediaIssues), ...(brokenMessage ? [brokenMessage] : [])];
-  const issueGroups = [...groupIssues(mediaIssues), ...(brokenMessage ? [{ label: "Upload", messages: [brokenMessage] }] : [])];
+  const issueGroups = [...groupIssues(mediaIssues).map((g) => ({ ...g, label: g.label === "All platforms" ? tMedia("groupAll") : g.label })), ...(brokenMessage ? [{ label: tMedia("groupUpload"), messages: [brokenMessage] }] : [])];
   const mediaIssuesId = useId();
   const composerErrors = validateComposer({ caption, overrides, hasImage: hasMedia, platforms });
   const publishErrors = [...composerErrors, ...mediaBlocking];
@@ -108,7 +114,7 @@ export function Composer({ accounts, initial, initialError, aiConfigured }: { ac
   const videoReconnect = accountsNeedingVideoReconnect(accounts.filter((a) => selected.includes(a.id)), ready.some((e) => e.kind === "video"));
   const previewMedia = ready.map((e) => ({ type: e.kind, url: e.previewUrl, durationMs: e.durationMs }));
 
-  if (accounts.length === 0) return <EmptyState icon={Plug} title="No connected accounts" description="Connect an active Facebook Page, Instagram or Threads account before composing a post." action={<Button asChild variant="outline"><Link href="/dashboard/social-accounts">Go to Accounts</Link></Button>} />;
+  if (accounts.length === 0) return <EmptyState icon={Plug} title={t("noAccountsTitle")} description={t("noAccountsHint")} action={<Button asChild variant="outline"><Link href="/dashboard/social-accounts">{t("goToAccounts")}</Link></Button>} />;
 
   const toggleOverride = (p: Platform) => {
     if (openOverrides.includes(p)) {
@@ -132,12 +138,12 @@ export function Composer({ accounts, initial, initialError, aiConfigured }: { ac
 
       {/* Left column: the form. */}
       <div className="min-w-0 space-y-10 md:col-span-7">
-        <section className="space-y-4" aria-label="Content">
-          <Eyebrow n="01">Content</Eyebrow>
+        <section className="space-y-4" aria-label={t("sectionContent")}>
+          <Eyebrow n="01">{t("sectionContent")}</Eyebrow>
           <div className="space-y-2">
-            <Label htmlFor="caption">Caption</Label>
+            <Label htmlFor="caption">{t("caption")}</Label>
             <AssistField target="base">
-              <Textarea id="caption" name="caption" rows={6} maxLength={GENERIC_CAPTION_MAX} placeholder="What do you want to post?" value={caption} onChange={(e) => setCaption(e.target.value)} />
+              <Textarea id="caption" name="caption" rows={6} maxLength={GENERIC_CAPTION_MAX} placeholder={t("captionPlaceholder")} value={caption} onChange={(e) => setCaption(e.target.value)} />
             </AssistField>
             <div className="space-y-0.5">
               {platforms.map((p) => <Counter key={p} platform={p} text={effectiveCaption(caption, overrides, p)} />)}
@@ -147,16 +153,16 @@ export function Composer({ accounts, initial, initialError, aiConfigured }: { ac
 
           {platforms.length > 0 && (
             <div className="space-y-3">
-              <p className="type-label">Customize per platform <span className="font-normal text-muted-foreground">(optional)</span></p>
+              <p className="type-label">{t("customize")} <span className="font-normal text-muted-foreground">{t("optional")}</span></p>
               {platforms.map((p) => (
                 <div key={p} className="space-y-2">
                   <Button type="button" variant="outline" size="sm" onClick={() => toggleOverride(p)}>
-                    <PlatformIcon platform={p} /> {openOverrides.includes(p) ? `Use the base caption for ${LABEL[p]}` : `Write a different caption for ${LABEL[p]}`}
+                    <PlatformIcon platform={p} /> {openOverrides.includes(p) ? t("useBase", { platform: LABEL(p) }) : t("writeDifferent", { platform: LABEL(p) })}
                   </Button>
                   {openOverrides.includes(p) && (
                     <>
                       <AssistField target={p}>
-                        <Textarea rows={3} maxLength={GENERIC_CAPTION_MAX} aria-label={`${LABEL[p]} caption`} value={overrides[p] ?? ""} onChange={(e) => setOverrides((o) => ({ ...o, [p]: e.target.value }))} placeholder={`${LABEL[p]} only. Leave empty to use the base caption.`} />
+                        <Textarea rows={3} maxLength={GENERIC_CAPTION_MAX} aria-label={t("overrideCaption", { platform: LABEL(p) })} value={overrides[p] ?? ""} onChange={(e) => setOverrides((o) => ({ ...o, [p]: e.target.value }))} placeholder={t("overridePlaceholder", { platform: LABEL(p) })} />
                       </AssistField>
                       <Counter platform={p} text={effectiveCaption(caption, overrides, p)} />
                       <AppliedBar target={p} />
@@ -178,16 +184,16 @@ export function Composer({ accounts, initial, initialError, aiConfigured }: { ac
           />
           {videoReconnect.length > 0 && (
             <Notice tone="info">
-              <p className="font-medium">{VIDEO_RECONNECT_MESSAGE}</p>
-              <p>{videoReconnect.map((a) => a.name).join(", ")} may not be allowed to publish video, so a video post could fail. You can still save or publish. <Link href="/dashboard/social-accounts" className="font-medium underline underline-offset-4">Open Accounts to reconnect</Link>.</p>
+              <p className="font-medium">{tm(VIDEO_RECONNECT_MESSAGE)}</p>
+              <p>{t.rich("videoNotice", { names: videoReconnect.map((a) => a.name).join(", "), link: (c) => <Link href="/dashboard/social-accounts" className="font-medium underline underline-offset-4">{c}</Link> })}</p>
             </Notice>
           )}
         </section>
 
-        <section className="space-y-4" aria-label="Channels">
-          <Eyebrow n="02">Publish to</Eyebrow>
+        <section className="space-y-4" aria-label={t("sectionPublishTo")}>
+          <Eyebrow n="02">{t("sectionPublishTo")}</Eyebrow>
           <fieldset>
-            <legend className="sr-only">Accounts to publish to</legend>
+            <legend className="sr-only">{t("accountsLegend")}</legend>
             <ul className="divide-y divide-border border-y border-border">
               {accounts.map((a) => (
                 <li key={a.id}>
@@ -195,7 +201,7 @@ export function Composer({ accounts, initial, initialError, aiConfigured }: { ac
                     <input type="checkbox" name="account_id" value={a.id} className="size-4" checked={selected.includes(a.id)} onChange={(e) => setSelected((s) => (e.target.checked ? [...s, a.id] : s.filter((x) => x !== a.id)))} />
                     <PlatformIcon platform={a.platform} />
                     <span className="font-medium">{a.name}</span>
-                    <span className="type-meta">{LABEL[a.platform]}</span>
+                    <span className="type-meta">{LABEL(a.platform)}</span>
                   </label>
                 </li>
               ))}
@@ -203,10 +209,10 @@ export function Composer({ accounts, initial, initialError, aiConfigured }: { ac
           </fieldset>
         </section>
 
-        <section className="space-y-4" aria-label="Schedule">
-          <Eyebrow n="03">Schedule</Eyebrow>
+        <section className="space-y-4" aria-label={t("sectionSchedule")}>
+          <Eyebrow n="03">{t("sectionSchedule")}</Eyebrow>
           <div className="space-y-2">
-            <Label htmlFor="schedule-at">Schedule for <span className="font-normal text-muted-foreground">(optional, your local time)</span></Label>
+            <Label htmlFor="schedule-at">{t("scheduleFor")} <span className="font-normal text-muted-foreground">{t("scheduleOptional")}</span></Label>
             <Input
               id="schedule-at"
               type="datetime-local"
@@ -219,29 +225,29 @@ export function Composer({ accounts, initial, initialError, aiConfigured }: { ac
                 setPickedError(e.target.value ? (iso ? validateScheduleTime(new Date(iso)) : "Pick a valid date and time.") : null);
               }}
             />
-            {scheduleIso && !pickedError && <p className="type-meta">Will publish {formatLocal(scheduleIso)}. Between 2 minutes and 60 days from now.</p>}
-            {pickedError && <p role="alert" className="text-sm text-danger">{pickedError}</p>}
+            {scheduleIso && !pickedError && <p className="type-meta">{t("willPublish", { when: formatLocal(scheduleIso, undefined, locale) })}</p>}
+            {pickedError && <p role="alert" className="text-sm text-danger">{tm(pickedError)}</p>}
           </div>
         </section>
 
-        <section className="space-y-4" aria-label="Submit">
+        <section className="space-y-4" aria-label={t("submit")}>
           {touched && composerErrors.length > 0 && (
             <Notice tone="error">
-              <ul className="space-y-1">{composerErrors.map((e) => <li key={e}>{e}</li>)}</ul>
+              <ul className="space-y-1">{composerErrors.map((e) => <li key={e}>{tm(e)}</li>)}</ul>
             </Notice>
           )}
-          {(state.error || initialError) && <Notice tone="error">{state.error ?? initialError}</Notice>}
+          {(state.error || initialError) && <Notice tone="error">{tm(state.error ?? initialError ?? "")}</Notice>}
           <div className="flex flex-wrap gap-2 border-t border-border pt-5">
-            <Button type="submit" name="intent" value="publish" variant="accent" aria-describedby={mediaBlocking.length ? mediaIssuesId : undefined} disabled={busyAll || publishErrors.length > 0 || selected.length === 0}>{pending ? "Working…" : "Publish now"}</Button>
-            <Button type="submit" name="intent" value="schedule" aria-describedby={mediaBlocking.length ? mediaIssuesId : undefined} disabled={busyAll || publishErrors.length > 0 || selected.length === 0 || !scheduleIso || !!pickedError}>{pending ? "Working…" : initial?.scheduledAt ? "Save and keep scheduled" : "Schedule"}</Button>
-            <Button type="submit" name="intent" value="draft" variant="outline" disabled={busyAll || draftErrors.length > 0}>{pending ? "Saving…" : "Save as draft"}</Button>
+            <Button type="submit" name="intent" value="publish" variant="accent" aria-describedby={mediaBlocking.length ? mediaIssuesId : undefined} disabled={busyAll || publishErrors.length > 0 || selected.length === 0}>{pending ? t("working") : t("publishNow")}</Button>
+            <Button type="submit" name="intent" value="schedule" aria-describedby={mediaBlocking.length ? mediaIssuesId : undefined} disabled={busyAll || publishErrors.length > 0 || selected.length === 0 || !scheduleIso || !!pickedError}>{pending ? t("working") : initial?.scheduledAt ? t("keepScheduled") : t("scheduleBtn")}</Button>
+            <Button type="submit" name="intent" value="draft" variant="outline" disabled={busyAll || draftErrors.length > 0}>{pending ? t("saving") : t("saveDraft")}</Button>
           </div>
-          {initial && <p className="type-meta">{initial.scheduledAt ? "Editing a scheduled post. Save as draft unschedules it. " : "Editing a draft. "}If it was changed in another tab, or publishing already started, saving is refused so nothing is overwritten.</p>}
+          {initial && <p className="type-meta">{initial.scheduledAt ? t("editingScheduled") : t("editingDraft")}{t("conflictNote")}</p>}
         </section>
       </div>
 
       {/* Right column: preview only. */}
-      <aside className="min-w-0 md:col-span-5" aria-label="Preview">
+      <aside className="min-w-0 md:col-span-5" aria-label={t("previewAria")}>
         <div className="md:sticky md:top-8">
           <ComposerPreview
             caption={caption}

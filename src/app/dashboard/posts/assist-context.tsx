@@ -1,14 +1,16 @@
 "use client";
 
 import { createContext, useContext, useReducer, useRef } from "react";
+import { useTranslations } from "next-intl";
+import { useServerMessage } from "@/i18n/client";
 import { AI_MESSAGES, type AiPlatform, type Suggestion } from "@/lib/ai/assist";
 import {
   applyResult,
   assistReducer,
   buildRequest,
   initialAssistState,
-  requestLabel,
   runningRequest,
+  QUICK_LANGUAGES,
   sourceText,
   type AssistState,
   type AssistTarget,
@@ -56,6 +58,8 @@ interface ProviderProps {
  * Nothing changes in a caption until `apply` is called from an explicit button press; `undo` restores the previous text.
  */
 export function AssistProvider({ configured, platforms, texts, boxes, setText, children }: ProviderProps) {
+  const t = useTranslations("assist");
+  const tm = useServerMessage();
   const [state, dispatch] = useReducer(assistReducer, initialAssistState);
   const runRef = useRef(0);
   const closeReason = useRef<"apply" | "dismiss">("dismiss");
@@ -65,13 +69,13 @@ export function AssistProvider({ configured, platforms, texts, boxes, setText, c
     const payload = buildRequest({ chip, target, texts, platforms, brief: extra?.brief, language: extra?.language });
     if (!payload) return;
     const runId = ++runRef.current;
-    dispatch({ type: "start", runId, request: { target, chip, action: payload.action, label: requestLabel(chip, extra?.language), platform: payload.platform, source: sourceText(target, texts) } });
+    dispatch({ type: "start", runId, request: { target, chip, action: payload.action, label: chip === "translate" ? (extra?.language?.trim() ? t("translateTo", { language: QUICK_LANGUAGES.find((q) => q.value === extra.language)?.label ?? extra.language.trim() }) : t("chips.translate")) : t(`chips.${chip}`), platform: payload.platform, source: sourceText(target, texts) } });
     try {
       const r = await assistAction(payload);
       if (r.ok) dispatch({ type: "success", runId, target, suggestions: r.suggestions, notice: r.notice });
       else dispatch({ type: "failure", runId, target, error: r.error });
     } catch {
-      dispatch({ type: "failure", runId, target, error: AI_MESSAGES.generic });
+      dispatch({ type: "failure", runId, target, error: tm(AI_MESSAGES.generic) });
     }
   };
 
