@@ -16,7 +16,7 @@ export function AccessSteps() {
           Send {owner} your Facebook profile link (or name) and your Threads username.
         </Step>
         <Step n={2} title="Accept the Facebook invitation">
-          Open <a className="underline underline-offset-2" href="https://developers.facebook.com/requests" target="_blank" rel="noreferrer">developers.facebook.com/requests</a> and accept. If asked, register as a Meta developer first; it is free and takes a minute. This also covers Instagram.
+          On Facebook, open <a className="underline underline-offset-2" href="https://www.facebook.com/settings/?tab=applications" target="_blank" rel="noreferrer">Settings → Apps and websites</a> and accept the invitation under Requests. If it is not there, sign in at <a className="underline underline-offset-2" href="https://developers.facebook.com/apps" target="_blank" rel="noreferrer">developers.facebook.com/apps</a> (register as a Meta developer if asked; it is free) and accept the pending invitation shown there. This also covers Instagram.
         </Step>
         <Step n={3} title="Accept the Threads invitation">
           On <a className="underline underline-offset-2" href="https://www.threads.net" target="_blank" rel="noreferrer">threads.net</a> in a browser, open Settings → Account → Website permissions → Invites, and accept.
