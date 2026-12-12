@@ -20,5 +20,3 @@ export const emailOtpTypeSchema = z.enum(["email", "signup", "magiclink"]);
 /** Word the user must type to confirm account deletion. */
 export const DELETE_CONFIRMATION = "DELETE";
 
-/** Shown when the allowlist refuses an email at the login form. */
-export const NOT_INVITED_MESSAGE = "This email address has not been invited. Ask the owner to add it.";

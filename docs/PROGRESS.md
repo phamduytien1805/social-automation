@@ -548,3 +548,10 @@ Existing integration tests that seed `template_version: 2` were bumped to 3 (oth
 ## 2026-12-12 — Public privacy policy page + location search diagnosis
 - Added public `/privacy` (src/app/privacy/page.tsx), not gated by the proxy (only /dashboard is). Used as the Meta app "Privacy Policy URL". Optional env `PRIVACY_CONTACT_EMAIL` shows a contact address.
 - Location search shows "Reconnect Facebook" even after reconnecting: Meta's `GET /pages/search` needs the **Page Public Metadata Access** feature (App Review), so Meta rejects both the Page and the user token and `searchPlacesWithFallback` returns `reconnect`. Reconnecting cannot fix it. Proposed (awaiting user decision): log the Graph error code + a correct message, and add paste-a-place (FB link/ID) with saved places, or go through App Review.
+
+## 2026-12-12 — Sign-up allowlist removed (anyone can sign up)
+- Owner decision: the app is open to everyone. Removed `src/lib/auth/{allowlist,enforce-allowlist}.ts`, `src/services/auth/allowlist.ts`, the checks in the login action, `/auth/callback`, `/auth/confirm`, the `not_invited` message, env `ALLOWED_EMAILS`, the local `before_user_created` hook in `supabase/config.jsonc`, and the allowlist tests.
+- Migration `20261223000001_remove_signup_allowlist.sql`: drops `allowed_emails` + `is_email_allowed`; keeps `allowlist_signup` as an allow-all no-op (safe if the hosted hook is still enabled). Owner: disable Authentication > Hooks > Before User Created in the Supabase dashboard; remove `ALLOWED_EMAILS` from Vercel.
+- Login page now says accounts are created on first sign-in; privacy page no longer says invitation-only.
+- Note: new users can only connect Facebook/Instagram/Threads once the Meta app is Live with approved permissions (Development mode = app roles only).
+- Checks: lint 0 errors, tsc, unit 287, rls 53, integration 127, build.

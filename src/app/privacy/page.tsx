@@ -17,7 +17,7 @@ export default function PrivacyPage() {
       </header>
 
       <Section title="About this app">
-        <p>This is a private, invitation-only tool for writing, scheduling and publishing posts to Facebook Pages, Instagram professional accounts and Threads profiles. It is not a commercial service. Only people the owner has invited can sign in.</p>
+        <p>This is a tool for writing, scheduling and publishing posts to Facebook Pages, Instagram professional accounts and Threads profiles. It is not a commercial service.</p>
       </Section>
 
       <Section title="What we collect">
@@ -56,7 +56,7 @@ export default function PrivacyPage() {
       </Section>
 
       <Section title="Contact">
-        <p>{contact ? <>Questions about this policy: <a className="underline" href={`mailto:${contact}`}>{contact}</a>.</> : <>Questions about this policy: contact the person who invited you.</>}</p>
+        <p>{contact ? <>Questions about this policy: <a className="underline" href={`mailto:${contact}`}>{contact}</a>.</> : <>Questions about this policy: contact the app owner.</>}</p>
       </Section>
     </main>
   );

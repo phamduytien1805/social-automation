@@ -8,7 +8,6 @@ import { MagicLinkForm } from "./magic-link-form";
 const ERRORS: Record<string, string> = {
   oauth_start_failed: "Could not start Facebook login.",
   password_disabled: "Password sign-in is disabled. Use Facebook or an email sign-in link.",
-  not_invited: "This email address has not been invited, so you were signed out. Ask the owner to add it.",
   auth_callback_failed: "Sign-in failed or the link has expired. Please try again.",
 };
 
@@ -25,7 +24,7 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
         <div className="space-y-6 border-t-2 border-foreground pt-6">
           <div className="space-y-1">
             <p className="type-eyebrow">Sign in</p>
-            <p className="text-sm text-muted-foreground">Access is by invitation only. Invited emails get an account automatically on first sign-in.</p>
+            <p className="text-sm text-muted-foreground">New here? Your account is created automatically on first sign-in.</p>
           </div>
           {deleted === "1" && <Notice tone="success">Your account and all its data were deleted.</Notice>}
           {error && <Notice tone="error">{ERRORS[error] ?? "Sign-in failed."}</Notice>}

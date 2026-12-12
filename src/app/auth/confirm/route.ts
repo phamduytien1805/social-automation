@@ -1,5 +1,4 @@
 import type { NextRequest } from "next/server";
-import { enforceAllowlist } from "@/lib/auth/enforce-allowlist";
 import { relativeRedirect } from "@/lib/http/redirect";
 import { createClient } from "@/lib/supabase/server";
 import { emailOtpTypeSchema, safeNextPath } from "@/lib/validation/auth";
@@ -16,10 +15,7 @@ export async function GET(request: NextRequest) {
   if (tokenHash && type.success) {
     const supabase = await createClient();
     const { error } = await supabase.auth.verifyOtp({ token_hash: tokenHash, type: type.data });
-    if (!error) {
-      if (!(await enforceAllowlist(supabase))) return relativeRedirect("/login?error=not_invited");
-      return relativeRedirect(next);
-    }
+    if (!error) return relativeRedirect(next);
   }
   return relativeRedirect("/login?error=auth_callback_failed");
 }

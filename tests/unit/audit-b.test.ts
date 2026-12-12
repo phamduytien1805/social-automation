@@ -1,38 +1,15 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { isInEnvAllowlist, maskEmail, normalizeEmail, parseAllowedEmails } from "@/lib/auth/allowlist";
 import { evaluateAlerts, type AlertInput } from "@/lib/alerts";
 import { parseServerEnv } from "@/lib/env";
 import { buildDigest } from "@/services/notifications/digest";
 import { resetNoSmtpWarning, sendPendingNotifications, type MailMessage } from "@/services/notifications/send";
 
-describe("allowlist (pure)", () => {
-  it("normalises and parses a comma/space/semicolon list", () => {
-    expect(normalizeEmail("  Owner@Example.COM ")).toBe("owner@example.com");
-    expect(normalizeEmail("nope")).toBeNull();
-    expect(normalizeEmail(null)).toBeNull();
-    expect([...parseAllowedEmails(" A@x.io, b@y.io;C@Z.io\n d@e.io ,,")]).toEqual(["a@x.io", "b@y.io", "c@z.io", "d@e.io"]);
-    expect(parseAllowedEmails(undefined).size).toBe(0);
-  });
-  it("matches case-insensitively and fails closed on empty/missing input", () => {
-    expect(isInEnvAllowlist("OWNER@example.com", "owner@example.com")).toBe(true);
-    expect(isInEnvAllowlist("other@example.com", "owner@example.com")).toBe(false);
-    expect(isInEnvAllowlist("owner@example.com", "")).toBe(false);
-    expect(isInEnvAllowlist(null, "owner@example.com")).toBe(false);
-    expect(isInEnvAllowlist("owner@example.com.evil.io", "owner@example.com")).toBe(false);
-  });
-  it("masks emails for logs", () => {
-    expect(maskEmail("alice@example.com")).toBe("al***@example.com");
-    expect(maskEmail(undefined)).toBe("(none)");
-  });
-});
-
-describe("env: SMTP and allowlist", () => {
+describe("env: SMTP", () => {
   const base = { SUPABASE_SERVICE_ROLE_KEY: "x", TOKEN_ENCRYPTION_KEY: Buffer.alloc(32, 1).toString("base64"), APP_BASE_URL: "http://localhost:3001" };
   it("are optional, empty strings count as unset, port is numeric", () => {
-    const e = parseServerEnv({ ...base, SMTP_HOST: "", SMTP_PORT: "", ALLOWED_EMAILS: "" });
+    const e = parseServerEnv({ ...base, SMTP_HOST: "", SMTP_PORT: "" });
     expect(e.SMTP_HOST).toBeUndefined();
     expect(e.SMTP_PORT).toBeUndefined();
-    expect(e.ALLOWED_EMAILS).toBeUndefined();
     expect(parseServerEnv({ ...base, SMTP_PORT: "465" }).SMTP_PORT).toBe(465);
   });
 });

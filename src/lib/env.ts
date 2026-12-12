@@ -65,9 +65,6 @@ export const serverEnvSchema = z.object({
   INTERNAL_API_SECRET: optionalString,
   // Vercel Cron sends `Authorization: Bearer $CRON_SECRET` to /api/internal/cron/*; INTERNAL_API_SECRET is accepted too.
   CRON_SECRET: optionalString,
-  // Sign-up allowlist fallback (comma separated emails). Checked in addition to the `allowed_emails` table so the owner
-  // is never locked out. Both empty = nobody can sign in.
-  ALLOWED_EMAILS: optionalString,
   // E-mail alerts over SMTP. All of HOST/USER/PASS/FROM must be set to enable sending; otherwise alerts only show in-app.
   SMTP_HOST: optionalString,
   SMTP_PORT: z.preprocess(emptyToUndefined, z.coerce.number().int().min(1).max(65535).optional()),

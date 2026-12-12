@@ -347,11 +347,6 @@
       "custom_access_token": {
         "enabled": true,
         "uri": "pg-functions://postgres/public/reject_password_sessions"
-      },
-      // Audit fixes B: refuses to CREATE users whose email is not in public.allowed_emails (migration 20261219000001).
-      "before_user_created": {
-        "enabled": true,
-        "uri": "pg-functions://postgres/public/allowlist_signup"
       }
     },
 

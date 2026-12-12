@@ -227,7 +227,7 @@ P2
 12. IG `content_publishing_limit` pre-check. S-M.
 13. Auto-retry (once, delayed) for rate-limit failures. M.
 14. **FIXED (B)** Account deletion (including n8n workflow/credentials cleanup). M. Owner decision.
-15. **FIXED (B)** Restrict sign-up (allowlist). S. Owner decision.
+15. **FIXED (B), then REVERTED 2026-12-12** Restrict sign-up (allowlist). Owner later decided anyone may sign up; allowlist removed (migration 20261223000001).
 16. **FIXED (0ac4326)**.
 17. **FIXED (2fc2a7e)**.
 18. **FIXED (1768ac2)**.

@@ -13,7 +13,7 @@ Docs: `docs/PRD.md` (original requirements), `docs/architecture.md` (source of t
 - **History:** every publishing attempt with outcome/platform tabs, post search and date range.
 - **Calendar:** month, week and day views (mobile agenda fallback), times in your browser zone.
 - **Overview:** KPI tiles, upcoming scheduled, recent attempts and a per-platform success table (last 30 days).
-- **Reliability and safety:** scheduler heartbeat, 6 h missed-window cutoff, unknown-state handling, dashboard alert banner + digest e-mails (SMTP), sign-up allowlist, delete my account, per-user RLS on every table.
+- **Reliability and safety:** scheduler heartbeat, 6 h missed-window cutoff, unknown-state handling, dashboard alert banner + digest e-mails (SMTP), open sign-up, delete my account, per-user RLS on every table.
 
 ## Stack
 Next.js 16 (`proxy.ts` instead of middleware), React 19, TypeScript strict, Tailwind 4 + shadcn/ui (Swiss design system), Supabase, Zod, `openai` (OpenRouter client), nodemailer, Sentry (optional), Vitest. Publishing runs in one n8n workflow per user that the app generates and reconciles (`src/services/n8n/`). pg_cron calls `/api/internal/dispatch` every minute; Vercel Cron refreshes Threads tokens daily.
@@ -37,7 +37,6 @@ pnpm supabase status -o env                  # API_URL, ANON_KEY, SERVICE_ROLE_K
 # 2. app env
 cp .env.example .env.local
 openssl rand -base64 32                      # -> TOKEN_ENCRYPTION_KEY
-# Set ALLOWED_EMAILS to your own email, otherwise nobody can sign in.
 
 # 3. run
 pnpm dev                                     # http://127.0.0.1:3001
@@ -50,7 +49,7 @@ Magic-link emails in local dev land in Mailpit: http://127.0.0.1:54324. Reset th
 - Meta/Threads: `META_APP_ID`, `META_APP_SECRET`, `META_LOGIN_CONFIG_ID`, `META_CONNECT_CONFIG_ID`, `META_GRAPH_VERSION`, `THREADS_APP_ID`, `THREADS_APP_SECRET`.
 - n8n: `N8N_BASE_URL`, `N8N_API_KEY`, `N8N_BASIC_AUTH_USER`, `N8N_BASIC_AUTH_PASSWORD`, `N8N_RETIRED_CREDENTIAL_GRACE_SECONDS`.
 - Internal: `INTERNAL_API_SECRET`, `CRON_SECRET`.
-- Access and alerts: `ALLOWED_EMAILS`, `PRIVACY_CONTACT_EMAIL` (optional, shown on the public `/privacy` page), `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `SMTP_FROM`.
+- Access and alerts: `PRIVACY_CONTACT_EMAIL` (optional, shown on the public `/privacy` page), `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `SMTP_FROM`.
 - AI assistant: `OPENROUTER_API_KEY` (server only); optional `AI_MODEL` (default `google/gemini-2.5-flash-lite`) and `AI_FALLBACK_MODELS` (comma list, default `qwen/qwen3.5-flash-02-23,openai/gpt-5-nano`).
 - Optional Sentry: `SENTRY_DSN`, `SENTRY_AUTH_TOKEN`, `SENTRY_ORG`, `SENTRY_PROJECT`.
 
@@ -70,9 +69,9 @@ Magic-link emails in local dev land in Mailpit: http://127.0.0.1:54324. Reset th
 Tests never call real Meta, n8n or OpenRouter APIs. CI (`.github/workflows/ci.yml`) runs typecheck, lint, unit tests, build and the RLS/integration tests.
 
 ## Deployment and owner setup
-1. Vercel deploys every push (production on `main`). Set the env vars above in Vercel (at least the required server ones, `ALLOWED_EMAILS`, Meta/Threads, n8n, `CRON_SECRET`, SMTP for alerts, `OPENROUTER_API_KEY` for the AI assistant).
+1. Vercel deploys every push (production on `main`). Set the env vars above in Vercel (at least the required server ones, Meta/Threads, n8n, `CRON_SECRET`, SMTP for alerts, `OPENROUTER_API_KEY` for the AI assistant).
 2. Database: pushing migrations to `main` runs the DB migrations workflow, or `pnpm supabase link --project-ref <ref>` then `pnpm supabase db push --remote` (CLI v3 targets the local stack without `--remote`). Latest: `20261220000001_audit_fixes_c.sql` (AI usage + indexes).
-3. Supabase Auth: Site URL/Redirect URLs = your app, custom SMTP, paste `supabase/templates/*` email templates, enable the hooks `public.reject_password_sessions` (Custom Access Token) and `public.allowlist_signup` (Before User Created; also insert invited emails into `allowed_emails`).
+3. Supabase Auth: Site URL/Redirect URLs = your app, custom SMTP, paste `supabase/templates/*` email templates, enable the hooks `public.reject_password_sessions` (Custom Access Token). Do NOT enable a Before User Created hook (the sign-up allowlist was removed on 2026-12-12).
 4. Scheduler: Vault secrets `dispatch_url` and `dispatch_secret` (= `CRON_SECRET`); see docs/PROGRESS.md Phase 6.
 5. n8n VPS: `infra/n8n/README.md`.
 6. Meta: Facebook Login for Business configuration must include `publish_video`; reconnect Pages afterwards. Threads app: redirect, uninstall and delete URLs below.

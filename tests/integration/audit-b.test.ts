@@ -57,44 +57,25 @@ describe.skipIf(!up)("Audit fixes B integration (local Supabase)", () => {
   });
   afterAll(async () => {
     for (const id of [A?.id, B?.id, ...extraUsers]) if (id) await deleteTestUser(id);
-    await svc.from("allowed_emails").delete().like("email", "audb-%");
     await fake?.close();
   });
 
-  describe("sign-up allowlist", () => {
-    it("allowed_emails and notification_outbox are invisible and unwritable for users (RLS, no grants)", async () => {
-      await svc.from("allowed_emails").upsert({ email: "audb-rls@example.test" });
-      for (const table of ["allowed_emails", "notification_outbox"] as const) {
-        const sel = await A.client.from(table).select("*");
-        expect(sel.error !== null || (sel.data ?? []).length === 0).toBe(true);
-      }
-      expect((await A.client.from("allowed_emails").insert({ email: "audb-evil@example.test" })).error).not.toBeNull();
-      for (const fn of ["is_email_allowed", "delete_user_data", "claim_notification_batches", "finish_notifications", "allowlist_signup"] as const) {
+  describe("service-role-only objects", () => {
+    it("notification_outbox is invisible to users and the service functions are not callable by them", async () => {
+      const sel = await A.client.from("notification_outbox").select("*");
+      expect(sel.error !== null || (sel.data ?? []).length === 0).toBe(true);
+      for (const fn of ["delete_user_data", "claim_notification_batches", "finish_notifications"] as const) {
         const r = await A.client.rpc(fn as never, {} as never);
         expect(r.error).not.toBeNull();
       }
     });
-    it("is_email_allowed is case-insensitive and service-role only", async () => {
-      await svc.from("allowed_emails").upsert({ email: "audb-yes@example.test", note: "test" });
-      expect((await svc.rpc("is_email_allowed", { p_email: "  AUDB-Yes@Example.test " })).data).toBe(true);
-      expect((await svc.rpc("is_email_allowed", { p_email: "audb-no@example.test" })).data).toBe(false);
-      expect((await svc.rpc("is_email_allowed", { p_email: "" })).data).toBe(false);
-      expect((await A.client.rpc("is_email_allowed", { p_email: "audb-yes@example.test" })).error).not.toBeNull();
-    });
-    it("rows must be stored lower-case", async () => {
-      expect((await svc.from("allowed_emails").insert({ email: "audb-UPPER@example.test" })).error?.code).toBe("23514");
-    });
-    it("the before_user_created Auth hook refuses unknown emails and admits listed ones (needs the local config hook)", async () => {
-      const otp = (email: string) => fetch(`${URL_}/auth/v1/otp`, { method: "POST", headers: { apikey: ANON_KEY, "content-type": "application/json" }, body: JSON.stringify({ email, create_user: true }) });
-      const denied = await otp(`audb-denied-${randomUUID()}@example.test`);
-      expect(denied.status).toBe(403);
-      expect(JSON.stringify(await denied.json())).toMatch(/not been invited/);
-      const okEmail = `audb-${randomUUID()}@example.test`;
-      await svc.from("allowed_emails").insert({ email: okEmail });
-      const ok = await otp(okEmail);
-      expect(ok.status).toBe(200);
+    it("the allowlist is gone: anyone can sign up", async () => {
+      expect((await svc.from("allowed_emails" as never).select("*")).error).not.toBeNull();
+      const email = `audb-open-${randomUUID()}@example.test`;
+      const r = await fetch(`${URL_}/auth/v1/otp`, { method: "POST", headers: { apikey: ANON_KEY, "content-type": "application/json" }, body: JSON.stringify({ email, create_user: true }) });
+      expect(r.status).toBe(200);
       const users = await svc.auth.admin.listUsers({ perPage: 200 });
-      const created = users.data.users.find((u) => u.email === okEmail);
+      const created = users.data.users.find((u) => u.email === email);
       if (created) extraUsers.push(created.id);
     });
   });

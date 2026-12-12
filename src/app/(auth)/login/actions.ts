@@ -3,8 +3,7 @@
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { getServerEnv } from "@/lib/env.server";
-import { magicLinkSchema, NOT_INVITED_MESSAGE } from "@/lib/validation/auth";
-import { isEmailAllowed } from "@/services/auth/allowlist";
+import { magicLinkSchema } from "@/lib/validation/auth";
 
 export type LoginState = { error?: string; message?: string };
 
@@ -31,9 +30,6 @@ export async function signInWithFacebook() {
 export async function signInWithMagicLink(_prev: LoginState, formData: FormData): Promise<LoginState> {
   const parsed = magicLinkSchema.safeParse({ email: formData.get("email") });
   if (!parsed.success) return { error: parsed.error.issues[0]?.message ?? "Invalid email" };
-
-  // Allowlist BEFORE any email is sent (and before an account could be created).
-  if (!(await isEmailAllowed(parsed.data.email))) return { error: NOT_INVITED_MESSAGE };
 
   const supabase = await createClient();
   const { error } = await supabase.auth.signInWithOtp({

@@ -37,20 +37,6 @@ export type Database = {
                   Relationships: [
                     
                   ]
-                },"allowed_emails": {
-                  Row: {
-                    "created_at": string,"email": string,"note": string | null
-                  }
-                  ComputedFields: never
-                  Insert: {
-                    "created_at"?: string,"email": string,"note"?: string | null
-                  }
-                  Update: {
-                    "created_at"?: string,"email"?: string,"note"?: string | null
-                  }
-                  Relationships: [
-                    
-                  ]
                 },"meta_user_tokens": {
                   Row: {
                     "expires_at": string | null,"key_version": number,"token_enc": string,"updated_at": string,"user_id": string
@@ -345,9 +331,6 @@ isOneToOne: true
                            },
 "finish_notifications":
 { Args: { "p_error"?: string,"p_ids": (string)[],"p_ok": boolean }; Returns: undefined
-                           },
-"is_email_allowed":
-{ Args: { "p_email": string }; Returns: boolean
                            },
 "list_orphan_media_objects":
 { Args: { "p_limit"?: number,"p_older_than"?: string }; Returns: {
