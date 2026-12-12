@@ -4,13 +4,13 @@ import Link from "next/link";
 import { Plug } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
 import { EmptyState } from "@/components/empty-state";
-import { useActionState, useId, useMemo, useState, useSyncExternalStore } from "react";
+import { useActionState, useId, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { toast } from "sonner";
 import { Notice } from "@/components/notice";
 import { PlatformIcon } from "@/components/platform-icon";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Textarea } from "@/components/ui/textarea";
 import { useServerMessage } from "@/i18n/client";
 import { accountsNeedingVideoReconnect, VIDEO_RECONNECT_MESSAGE } from "@/lib/accounts";
 import { groupIssues } from "@/lib/media/items";
@@ -24,6 +24,9 @@ import { type Location } from "@/lib/location";
 import { composerAction, type ComposerState } from "./actions";
 import { AppliedBar, AssistField } from "./assist-field";
 import { AssistProvider } from "./assist-context";
+import { CaptionTextarea } from "./caption-textarea";
+import { SnippetsProvider } from "./snippets-context";
+import { useUnsavedGuard } from "./unsaved-guard";
 import { ComposerPreview } from "./composer-preview";
 import { InitialMedia, MediaManager, readyEntries, toSetItems, useMediaEntries } from "./media-manager";
 
@@ -114,6 +117,21 @@ export function Composer({ accounts, initial, initialError, aiConfigured }: { ac
   const videoReconnect = accountsNeedingVideoReconnect(accounts.filter((a) => selected.includes(a.id)), ready.some((e) => e.kind === "video"));
   const previewMedia = ready.map((e) => ({ type: e.kind, url: e.previewUrl, durationMs: e.durationMs }));
 
+  // Unsaved-changes tracking: a snapshot of everything the user can edit vs. the snapshot at load / last saved version.
+  const snapshot = JSON.stringify([
+    caption,
+    PLATFORMS.filter((p) => openOverrides.includes(p)).map((p) => [p, overrides[p] ?? ""]),
+    [...selected].sort(),
+    manager.entries.map((e) => (e.status === "ready" ? e.mediaId : e.status)),
+    picked,
+    location?.id ?? null,
+  ]);
+  const [base, setBase] = useState({ version: initial?.version, snapshot });
+  if (base.version !== initial?.version) setBase({ version: initial?.version, snapshot }); // a newer saved version loaded: start clean
+  const dirty = snapshot !== base.snapshot;
+  const leaveDialog = useUnsavedGuard(dirty && !pending);
+  const draftButton = useRef<HTMLButtonElement>(null);
+
   if (accounts.length === 0) return <EmptyState icon={Plug} title={t("noAccountsTitle")} description={t("noAccountsHint")} action={<Button asChild variant="outline"><Link href="/dashboard/social-accounts">{t("goToAccounts")}</Link></Button>} />;
 
   const toggleOverride = (p: Platform) => {
@@ -124,7 +142,21 @@ export function Composer({ accounts, initial, initialError, aiConfigured }: { ac
   };
 
   const busyAll = pending || manager.busy;
+  // Ctrl/Cmd + Enter in a caption box saves the DRAFT, never publishes or schedules. A scheduled post is left alone
+  // (Save draft would unschedule it), as is anything that cannot currently be saved as a draft.
+  const onShortcut = (e: React.KeyboardEvent<HTMLFormElement>) => {
+    if (e.key !== "Enter" || !(e.metaKey || e.ctrlKey) || e.nativeEvent.isComposing) return;
+    if (!(e.target as HTMLElement).hasAttribute("data-caption-box")) return;
+    e.preventDefault();
+    if (busyAll || draftErrors.length > 0 || !draftButton.current) return;
+    if (initial?.scheduledAt) {
+      toast.info(t("shortcutScheduled"));
+      return;
+    }
+    e.currentTarget.requestSubmit(draftButton.current);
+  };
   return (
+    <SnippetsProvider>
     <AssistProvider
       configured={aiConfigured}
       platforms={platforms}
@@ -132,7 +164,7 @@ export function Composer({ accounts, initial, initialError, aiConfigured }: { ac
       boxes={["base", ...platforms.filter((p) => openOverrides.includes(p))]}
       setText={(t, v) => (t === "base" ? setCaption(v) : setOverrides((o) => ({ ...o, [t]: v })))}
     >
-    <form action={action} className="grid grid-cols-1 gap-x-6 gap-y-10 md:grid-cols-12">
+    <form action={action} onKeyDown={onShortcut} className="grid grid-cols-1 gap-x-6 gap-y-10 md:grid-cols-12">
       {initial && <input type="hidden" name="post_id" value={initial.postId} />}
       {initial && <input type="hidden" name="version" value={initial.version} />}
 
@@ -143,7 +175,7 @@ export function Composer({ accounts, initial, initialError, aiConfigured }: { ac
           <div className="space-y-2">
             <Label htmlFor="caption">{t("caption")}</Label>
             <AssistField target="base">
-              <Textarea id="caption" name="caption" rows={6} maxLength={GENERIC_CAPTION_MAX} placeholder={t("captionPlaceholder")} value={caption} onChange={(e) => setCaption(e.target.value)} />
+              <CaptionTextarea id="caption" name="caption" maxLength={GENERIC_CAPTION_MAX} placeholder={t("captionPlaceholder")} value={caption} onChange={setCaption} />
             </AssistField>
             <div className="space-y-0.5">
               {platforms.map((p) => <Counter key={p} platform={p} text={effectiveCaption(caption, overrides, p)} />)}
@@ -162,7 +194,7 @@ export function Composer({ accounts, initial, initialError, aiConfigured }: { ac
                   {openOverrides.includes(p) && (
                     <>
                       <AssistField target={p}>
-                        <Textarea rows={3} maxLength={GENERIC_CAPTION_MAX} aria-label={t("overrideCaption", { platform: LABEL(p) })} value={overrides[p] ?? ""} onChange={(e) => setOverrides((o) => ({ ...o, [p]: e.target.value }))} placeholder={t("overridePlaceholder", { platform: LABEL(p) })} />
+                        <CaptionTextarea maxLength={GENERIC_CAPTION_MAX} aria-label={t("overrideCaption", { platform: LABEL(p) })} value={overrides[p] ?? ""} onChange={(v) => setOverrides((o) => ({ ...o, [p]: v }))} placeholder={t("overridePlaceholder", { platform: LABEL(p) })} />
                       </AssistField>
                       <Counter platform={p} text={effectiveCaption(caption, overrides, p)} />
                       <AppliedBar target={p} />
@@ -240,7 +272,7 @@ export function Composer({ accounts, initial, initialError, aiConfigured }: { ac
           <div className="flex flex-wrap gap-2 border-t border-border pt-5">
             <Button type="submit" name="intent" value="publish" variant="accent" aria-describedby={mediaBlocking.length ? mediaIssuesId : undefined} disabled={busyAll || publishErrors.length > 0 || selected.length === 0}>{pending ? t("working") : t("publishNow")}</Button>
             <Button type="submit" name="intent" value="schedule" aria-describedby={mediaBlocking.length ? mediaIssuesId : undefined} disabled={busyAll || publishErrors.length > 0 || selected.length === 0 || !scheduleIso || !!pickedError}>{pending ? t("working") : initial?.scheduledAt ? t("keepScheduled") : t("scheduleBtn")}</Button>
-            <Button type="submit" name="intent" value="draft" variant="outline" disabled={busyAll || draftErrors.length > 0}>{pending ? t("saving") : t("saveDraft")}</Button>
+            <Button ref={draftButton} type="submit" name="intent" value="draft" variant="outline" title={t("saveDraftHint")} aria-keyshortcuts="Control+Enter Meta+Enter" disabled={busyAll || draftErrors.length > 0}>{pending ? t("saving") : t("saveDraft")}</Button>
           </div>
           {initial && <p className="type-meta">{initial.scheduledAt ? t("editingScheduled") : t("editingDraft")}{t("conflictNote")}</p>}
         </section>
@@ -261,6 +293,8 @@ export function Composer({ accounts, initial, initialError, aiConfigured }: { ac
         </div>
       </aside>
     </form>
+    {leaveDialog}
     </AssistProvider>
+    </SnippetsProvider>
   );
 }

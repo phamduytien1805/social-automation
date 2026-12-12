@@ -29,6 +29,8 @@ import { insertAtCaret } from "@/lib/emoji";
 import { charStat, hashtagStat } from "@/lib/preview";
 import { validateCaption } from "@/lib/validation/caption";
 import { useAssist } from "./assist-context";
+import { ICON_BUTTON } from "./caption-ui";
+import { SnippetControl } from "./snippet-control";
 
 const MOBILE_QUERY = "(max-width: 767px)";
 const subscribeMedia = (cb: () => void) => {
@@ -50,9 +52,6 @@ const EmojiPickerBody = dynamic(() => import("./emoji-picker"), {
   ssr: false,
   loading: () => <LoadingEmoji />,
 });
-
-const ICON_BUTTON =
-  "absolute top-1 inline-flex size-10 items-center justify-center rounded-md text-muted-foreground transition-colors duration-150 outline-none hover:bg-surface-2 hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background";
 
 /** Emoji button + picker (popover on desktop, bottom sheet below md) that inserts at the textarea caret. */
 function EmojiControl({ target, wrap }: { target: AssistTarget; wrap: React.RefObject<HTMLDivElement | null> }) {
@@ -340,7 +339,7 @@ function AssistPanel({ target, onClose }: { target: AssistTarget; onClose: () =>
 
 /**
  * A caption box with the AI button in its top-right corner. The child is the textarea (it gets right padding via the
- * wrapper's `[&_textarea]:pr-24`, room for the emoji and AI buttons). Desktop: popover anchored to the button. Below md: the same panel in a bottom sheet.
+ * wrapper's `[&_textarea]:pr-32`, room for the snippet, emoji and AI buttons). Desktop: popover anchored to the button. Below md: the same panel in a bottom sheet.
  */
 export function AssistField({ target, children }: { target: AssistTarget; children: React.ReactNode }) {
   const t = useTranslations("assist");
@@ -387,8 +386,9 @@ export function AssistField({ target, children }: { target: AssistTarget; childr
   );
 
   return (
-    <div ref={wrap} className="relative [&_textarea]:pr-24">
+    <div ref={wrap} className="relative [&_[data-caption-mirror]]:pr-32 [&_textarea]:pr-32">
       {children}
+      <SnippetControl target={target} wrap={wrap} />
       <EmojiControl target={target} wrap={wrap} />
       {!configured || mobile ? (
         <>
