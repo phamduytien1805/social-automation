@@ -1,7 +1,8 @@
 "use client";
 
+import dynamic from "next/dynamic";
 import { useId, useRef, useState, useSyncExternalStore } from "react";
-import { Check, ChevronDown, ChevronUp, CircleAlert, Copy, Languages, Loader2, PenLine, Sparkles, Undo2, X } from "lucide-react";
+import { Check, ChevronDown, ChevronUp, CircleAlert, Copy, Languages, Loader2, PenLine, Smile, Sparkles, Undo2, X } from "lucide-react";
 import { Notice } from "@/components/notice";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -24,6 +25,7 @@ import {
   type AssistTarget,
   type ChipId,
 } from "@/lib/ai/assist-ui";
+import { insertAtCaret } from "@/lib/emoji";
 import { charStat, hashtagStat } from "@/lib/preview";
 import { validateCaption } from "@/lib/validation/caption";
 import { useAssist } from "./assist-context";
@@ -37,6 +39,96 @@ const subscribeMedia = (cb: () => void) => {
 /** True below the md breakpoint (false on the server and during hydration). */
 function useIsMobile() {
   return useSyncExternalStore(subscribeMedia, () => window.matchMedia(MOBILE_QUERY).matches, () => false);
+}
+
+const EmojiPickerBody = dynamic(() => import("./emoji-picker"), {
+  ssr: false,
+  loading: () => <p className="flex h-72 items-center justify-center text-sm text-muted-foreground">Loading emoji…</p>,
+});
+
+const ICON_BUTTON =
+  "absolute top-1 inline-flex size-10 items-center justify-center rounded-md text-muted-foreground transition-colors duration-150 outline-none hover:bg-surface-2 hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background";
+
+/** Emoji button + picker (popover on desktop, bottom sheet below md) that inserts at the textarea caret. */
+function EmojiControl({ target, wrap }: { target: AssistTarget; wrap: React.RefObject<HTMLDivElement | null> }) {
+  const { setText } = useAssist();
+  const mobile = useIsMobile();
+  const [open, setOpen] = useState(false);
+  const caret = useRef<{ start: number; end: number } | null>(null);
+  const restore = useRef<number | null>(null);
+  const subject = TARGET_LABEL[target].toLowerCase();
+  const textarea = () => wrap.current?.querySelector("textarea") ?? null;
+
+  const onOpenChange = (o: boolean) => {
+    if (o) {
+      const ta = textarea();
+      // A blurred textarea keeps its selection; fall back to the end of the text.
+      caret.current = ta ? { start: ta.selectionStart, end: ta.selectionEnd } : null;
+      restore.current = null;
+    }
+    setOpen(o);
+  };
+  const pick = (emoji: string) => {
+    const ta = textarea();
+    if (!ta) return;
+    const sel = caret.current ?? { start: ta.value.length, end: ta.value.length };
+    const r = insertAtCaret(ta.value, sel.start, sel.end, emoji, ta.maxLength >= 0 ? ta.maxLength : undefined);
+    if (!r) return; // would exceed the caption limit: keep the picker open, change nothing
+    setText(target, r.value);
+    caret.current = { start: r.caret, end: r.caret };
+    restore.current = r.caret;
+    setOpen(false);
+  };
+  const onCloseAutoFocus = (e: Event) => {
+    const c = restore.current;
+    if (c === null) return; // dismissed: focus goes back to the emoji button
+    e.preventDefault();
+    restore.current = null;
+    requestAnimationFrame(() => {
+      const ta = textarea();
+      ta?.focus();
+      ta?.setSelectionRange(c, c);
+    });
+  };
+
+  const button = (
+    <button type="button" aria-label={`Insert emoji in ${subject}`} aria-haspopup="dialog" onClick={mobile ? () => onOpenChange(true) : undefined} className={cn(ICON_BUTTON, "right-11", open && "bg-surface-2 text-foreground")}>
+      <Smile aria-hidden className="size-4" />
+    </button>
+  );
+  const tip = (trigger: React.ReactNode) => (
+    <Tooltip>
+      <TooltipTrigger asChild>{trigger}</TooltipTrigger>
+      <TooltipContent>Insert emoji</TooltipContent>
+    </Tooltip>
+  );
+
+  if (mobile) {
+    return (
+      <>
+        {tip(button)}
+        <Sheet open={open} onOpenChange={onOpenChange}>
+          <SheetContent side="bottom" showCloseButton={false} className="max-h-[80vh] gap-0" onCloseAutoFocus={onCloseAutoFocus}>
+            <SheetTitle className="sr-only">Emoji · {TARGET_LABEL[target]}</SheetTitle>
+            <SheetDescription className="sr-only">Search or browse emoji, then choose one to insert at the cursor.</SheetDescription>
+            <div className="flex items-center justify-between border-b border-border py-2 pr-2 pl-4">
+              <p className="type-label flex items-center gap-1.5"><Smile aria-hidden className="size-3.5" /> Emoji · {TARGET_LABEL[target]}</p>
+              <Button type="button" variant="ghost" size="icon-sm" onClick={() => onOpenChange(false)}><X aria-hidden /><span className="sr-only">Close emoji picker</span></Button>
+            </div>
+            {open && <EmojiPickerBody onPick={pick} />}
+          </SheetContent>
+        </Sheet>
+      </>
+    );
+  }
+  return (
+    <Popover open={open} onOpenChange={onOpenChange} modal>
+      {tip(<PopoverTrigger asChild>{button}</PopoverTrigger>)}
+      <PopoverContent side="bottom" align="end" aria-label={`Emoji · ${TARGET_LABEL[target]}`} className="w-84 overflow-hidden p-0" onCloseAutoFocus={onCloseAutoFocus}>
+        <EmojiPickerBody onPick={pick} />
+      </PopoverContent>
+    </Popover>
+  );
 }
 
 const ONE_CLICK: ChipId[] = ["improve", "shorter", "casual", "professional", "adapt", "hashtags"];
@@ -235,7 +327,7 @@ function AssistPanel({ target, onClose }: { target: AssistTarget; onClose: () =>
 
 /**
  * A caption box with the AI button in its top-right corner. The child is the textarea (it gets right padding via the
- * wrapper's `[&_textarea]:pr-14`). Desktop: popover anchored to the button. Below md: the same panel in a bottom sheet.
+ * wrapper's `[&_textarea]:pr-24`, room for the emoji and AI buttons). Desktop: popover anchored to the button. Below md: the same panel in a bottom sheet.
  */
 export function AssistField({ target, children }: { target: AssistTarget; children: React.ReactNode }) {
   const { configured, state, boxes, closeReason, openBox, close } = useAssist();
@@ -262,7 +354,8 @@ export function AssistField({ target, children }: { target: AssistTarget; childr
       aria-haspopup="dialog"
       onClick={mobile ? () => configured && openBox(target) : undefined}
       className={cn(
-        "absolute top-1 right-1 inline-flex size-10 items-center justify-center rounded-md text-muted-foreground transition-colors duration-150 outline-none hover:bg-surface-2 hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background",
+        ICON_BUTTON,
+        "right-1",
         !configured && "cursor-not-allowed opacity-50 hover:bg-transparent hover:text-muted-foreground",
         open && "bg-surface-2 text-foreground",
       )}
@@ -278,8 +371,9 @@ export function AssistField({ target, children }: { target: AssistTarget; childr
   );
 
   return (
-    <div ref={wrap} className="relative [&_textarea]:pr-14">
+    <div ref={wrap} className="relative [&_textarea]:pr-24">
       {children}
+      <EmojiControl target={target} wrap={wrap} />
       {!configured || mobile ? (
         <>
           {tip(button)}

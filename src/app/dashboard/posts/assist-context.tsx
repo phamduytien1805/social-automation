@@ -25,6 +25,8 @@ interface AssistApi {
   boxes: AssistTarget[];
   /** Why the last popover/sheet closed, so focus returns to the textarea after "Use this" and to the AI button otherwise. */
   closeReason: React.RefObject<"apply" | "dismiss">;
+  /** Replace a box's text (used by the emoji picker as well as AI results). */
+  setText: (target: AssistTarget, value: string) => void;
   openBox: (target: AssistTarget) => void;
   run: (target: AssistTarget, chip: ChipId, extra?: { brief?: string; language?: string }) => Promise<void>;
   apply: (s: Suggestion) => void;
@@ -97,6 +99,7 @@ export function AssistProvider({ configured, platforms, texts, boxes, setText, c
     texts,
     boxes,
     closeReason,
+    setText,
     openBox: (target) => {
       closeReason.current = "dismiss";
       dispatch({ type: "open", target });
