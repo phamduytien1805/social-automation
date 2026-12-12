@@ -558,4 +558,4 @@ Existing integration tests that seed `template_version: 2` were bumped to 3 (oth
 
 ## 2026-12-12 — Tester access guide
 - Meta app stays in Development mode; new users must be added as Testers (Facebook app roles + Threads Testers) to connect accounts.
-- New `src/components/access-steps.tsx` (4 steps: ask owner, accept at facebook.com/settings/?tab=applications (Requests) or developers.facebook.com/apps, accept on threads.net Settings → Account → Website permissions → Invites, connect/reconnect). Shown on public `/access` (share this link with testers), as a collapsible on Accounts (open when no accounts), and linked from the login page. Uses optional `PRIVACY_CONTACT_EMAIL` as the owner contact.
+- New `src/components/access-steps.tsx` (4 steps: ask owner, accept at facebook.com/settings/?tab=applications (Requests) or developers.facebook.com/apps, accept at threads.com/settings/website_permissions → Invites, connect/reconnect). Shown on public `/access` (share this link with testers), as a collapsible on Accounts (open when no accounts), and linked from the login page. Uses optional `PRIVACY_CONTACT_EMAIL` as the owner contact.

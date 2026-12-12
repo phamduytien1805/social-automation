@@ -19,7 +19,7 @@ export function AccessSteps() {
           On Facebook, open <a className="underline underline-offset-2" href="https://www.facebook.com/settings/?tab=applications" target="_blank" rel="noreferrer">Settings → Apps and websites</a> and accept the invitation under Requests. If it is not there, sign in at <a className="underline underline-offset-2" href="https://developers.facebook.com/apps" target="_blank" rel="noreferrer">developers.facebook.com/apps</a> (register as a Meta developer if asked; it is free) and accept the pending invitation shown there. This also covers Instagram.
         </Step>
         <Step n={3} title="Accept the Threads invitation">
-          On <a className="underline underline-offset-2" href="https://www.threads.net" target="_blank" rel="noreferrer">threads.net</a> in a browser, open Settings → Account → Website permissions → Invites, and accept.
+          In a browser, open <a className="underline underline-offset-2" href="https://www.threads.com/settings/website_permissions" target="_blank" rel="noreferrer">Threads → Website permissions</a> (Settings → More settings → Website permissions), go to Invites, and accept.
         </Step>
         <Step n={4} title="Connect your accounts">
           In <span className="font-medium">Accounts</span>, use Connect Facebook Pages and Connect Threads. Instagram must be a Professional (Business or Creator) account linked to your Facebook Page. If you connected before accepting an invitation, use Reconnect.
