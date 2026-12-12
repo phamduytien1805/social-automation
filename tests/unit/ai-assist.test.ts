@@ -1,7 +1,7 @@
 import OpenAI from "openai";
 import { describe, expect, it, vi } from "vitest";
 import { AI_HOURLY_LIMIT, AI_MESSAGES, assistInputSchema, buildSystemBlocks, buildUserMessage, SYSTEM_PROMPT } from "@/lib/ai/assist";
-import { cleanHashtags, friendlyError, runAssist, type AssistDeps } from "@/services/ai/assist";
+import { cleanHashtags, friendlyError, isWrongLanguage, runAssist, type AssistDeps } from "@/services/ai/assist";
 
 const USER = "00000000-0000-4000-8000-000000000001";
 
@@ -80,6 +80,108 @@ describe("prompt", () => {
     expect(ig).toMatch(/2200 characters/);
     expect(ig).toMatch(/30 hashtags/);
     expect(buildUserMessage(assistInputSchema.parse({ action: "adapt", text: "x", platform: "facebook" }))).toMatch(/5000 characters/);
+  });
+});
+
+describe("output language", () => {
+  const LINE_VI = "Write every suggestion (caption, hashtags and note) in Vietnamese (tiếng Việt), using natural Vietnamese social-media style.";
+  it("ends the <task> block with the language line for every action", () => {
+    const inputs = [
+      { action: "generate", brief: "Khai trương quán cà phê" },
+      { action: "rewrite", text: "Quán cà phê mới khai trương" },
+      { action: "adapt", text: "Quán cà phê mới khai trương", platform: "instagram" },
+      { action: "hashtags", text: "Quán cà phê mới khai trương" },
+    ];
+    for (const raw of inputs) {
+      const m = buildUserMessage(assistInputSchema.parse(raw), "vi");
+      const task = m.slice(m.indexOf("<task>"), m.indexOf("</task>"));
+      expect(task).toContain(LINE_VI);
+      expect(task.trimEnd().split("\n").pop()).toContain("#dulichdalat");
+    }
+    const en = buildUserMessage(assistInputSchema.parse(rewrite), "en");
+    expect(en).toContain("in English, using natural English social-media style.");
+    expect(en).not.toContain("tiếng Việt");
+  });
+  it("translate keeps its own target language, for the note too", () => {
+    const m = buildUserMessage(assistInputSchema.parse({ action: "translate", text: "Quán cà phê", language: "French" }), "vi");
+    expect(m).toContain("in French.");
+    expect(m).not.toContain("tiếng Việt");
+  });
+  it("the system prompt reinforces the rule", () => {
+    expect(SYSTEM_PROMPT).toMatch(/last line of the <task> block names the language/);
+  });
+  it("adds a strict line only on the retry", () => {
+    const input = assistInputSchema.parse({ action: "rewrite", text: "Quán cà phê mới khai trương" });
+    expect(buildUserMessage(input, "vi")).not.toContain("IMPORTANT");
+    expect(buildUserMessage(input, "vi", { strict: true })).toMatch(/IMPORTANT: your previous answer was not in Vietnamese/);
+  });
+});
+
+describe("language verification and retry", () => {
+  const viText = { action: "rewrite", text: "Quán cà phê mới khai trương hôm nay, mời bạn ghé chơi nhé" };
+  const english = { suggestions: [{ caption: "Our new cafe opens today, come and join us for a free coffee!", hashtags: [], note: "Tighter." }] };
+  const vietnamese = { suggestions: [{ caption: "Quán cà phê mới khai trương hôm nay, ghé chơi nhé bạn ơi!", hashtags: [], note: "Gọn hơn." }] };
+  function setupSeq(...bodies: unknown[]) {
+    const s = setup(null);
+    let i = 0;
+    s.create.mockImplementation(async () => completion({}, bodies[Math.min(i++, bodies.length - 1)]));
+    let n = 0;
+    s.usage.reserve.mockImplementation(async () => `slot-${++n}`);
+    return s;
+  }
+  it("retries once when Vietnamese was expected and English came back, and sums tokens", async () => {
+    const { deps, create, usage } = setupSeq(english, vietnamese);
+    const r = await runAssist(deps, USER, viText, null);
+    expect(create).toHaveBeenCalledTimes(2);
+    expect(r).toMatchObject({ ok: true, inputTokens: 240, outputTokens: 160 });
+    expect(r.ok && r.suggestions[0].caption).toMatch(/Quán/);
+    expect(r.ok && r.notice).toBeUndefined();
+    const calls = create.mock.calls as unknown as [Params][];
+    expect(calls[0][0].messages[1].content).not.toContain("IMPORTANT");
+    expect(calls[1][0].messages[1].content).toContain("IMPORTANT");
+    expect(usage.reserve).toHaveBeenCalledTimes(2);
+    expect(usage.finish).toHaveBeenCalledTimes(2);
+    expect(usage.finish).toHaveBeenNthCalledWith(1, "slot-1", 120, 80, "qwen/qwen3.5-flash-02-23");
+    expect(usage.finish).toHaveBeenNthCalledWith(2, "slot-2", 120, 80, "qwen/qwen3.5-flash-02-23");
+  });
+  it("returns the second answer with a notice when it is still wrong, and never retries twice", async () => {
+    const { deps, create } = setupSeq(english, english);
+    const r = await runAssist(deps, USER, viText, null);
+    expect(create).toHaveBeenCalledTimes(2);
+    expect(r).toMatchObject({ ok: true, notice: AI_MESSAGES.wrongLanguage });
+  });
+  it("retries the other way when English is expected", async () => {
+    const { deps, create } = setupSeq(vietnamese, english);
+    const r = await runAssist(deps, USER, { action: "rewrite", text: "Anything" }, null, "en");
+    expect(create).toHaveBeenCalledTimes(2);
+    expect(r.ok && r.suggestions[0].caption).toMatch(/Our new cafe/);
+  });
+  it("does not retry when the answer is in the right language, unknown, or the action is translate", async () => {
+    const a = setupSeq(vietnamese);
+    await runAssist(a.deps, USER, viText, null);
+    expect(a.create).toHaveBeenCalledTimes(1);
+    const b = setupSeq({ suggestions: [{ caption: "Hello!", hashtags: [], note: "" }] });
+    await runAssist(b.deps, USER, viText, null);
+    expect(b.create).toHaveBeenCalledTimes(1);
+    const c = setupSeq(english);
+    await runAssist(c.deps, USER, { action: "translate", text: "Quán cà phê mới khai trương", language: "English" }, null);
+    expect(c.create).toHaveBeenCalledTimes(1);
+  });
+  it("keeps the first answer plus a notice when the retry cannot get a slot", async () => {
+    const { deps, create, usage } = setupSeq(english, vietnamese);
+    usage.reserve.mockResolvedValueOnce("slot-1").mockResolvedValueOnce(null);
+    const r = await runAssist(deps, USER, viText, null);
+    expect(create).toHaveBeenCalledTimes(1);
+    expect(r).toMatchObject({ ok: true, notice: AI_MESSAGES.wrongLanguage });
+  });
+  it("judges hashtag suggestions by their words", () => {
+    expect(isWrongLanguage([{ caption: "", hashtags: ["#coffee"], note: "" }], "vi")).toBe(false);
+  });
+  it("auto uses the brief for generate", async () => {
+    const { deps, create } = setupSeq(vietnamese);
+    await runAssist(deps, USER, { action: "generate", brief: "Our new cafe opens this Friday, come and join us for a free coffee!" }, null);
+    const calls = create.mock.calls as unknown as [Params][];
+    expect(calls[0][0].messages[1].content).toContain("in English");
   });
 });
 

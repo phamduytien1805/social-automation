@@ -2,7 +2,7 @@ import { redirect } from "next/navigation";
 import { PageHeader } from "@/components/page-header";
 import { createClient } from "@/lib/supabase/server";
 import { getServerEnv } from "@/lib/env.server";
-import { aiConfigured, loadBrandVoice } from "@/services/ai/assist.server";
+import { aiConfigured, loadAiPrefs } from "@/services/ai/assist.server";
 import { BrandVoiceForm } from "./brand-voice-form";
 import { DeleteAccountForm } from "./delete-account-form";
 import { NotificationsForm } from "./notifications-form";
@@ -14,7 +14,7 @@ export default async function SettingsPage() {
   if (!user) redirect("/login");
   const { data: profile } = await supabase.from("profiles").select("full_name,email,email_alerts").eq("id", user.id).single();
 
-  const brandVoice = await loadBrandVoice(user.id);
+  const prefs = await loadAiPrefs(user.id);
   const e = getServerEnv();
   const smtpConfigured = !!(e.SMTP_HOST && e.SMTP_USER && e.SMTP_PASS && e.SMTP_FROM);
 
@@ -23,7 +23,7 @@ export default async function SettingsPage() {
       <PageHeader eyebrow="System" title="Settings" description="Your account details." />
       <ProfileForm email={profile?.email ?? user.email ?? ""} fullName={profile?.full_name ?? ""} />
       <NotificationsForm emailAlerts={profile?.email_alerts ?? true} emailConfigured={smtpConfigured} />
-      <BrandVoiceForm brandVoice={brandVoice ?? ""} aiConfigured={aiConfigured()} />
+      <BrandVoiceForm brandVoice={prefs.brandVoice ?? ""} language={prefs.language} aiConfigured={aiConfigured()} />
       <DeleteAccountForm />
     </div>
   );

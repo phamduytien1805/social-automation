@@ -56,7 +56,7 @@ export function AssistPanel({ subject, platform: fixedPlatform, text, fallbackTe
   const [language, setLanguage] = useState("");
   const [picked, setPicked] = useState<AiPlatform | "">("");
   const [pending, startTransition] = useTransition();
-  const [suggestions, setSuggestions] = useState<{ action: AiAction; platform?: AiPlatform; list: Suggestion[] } | null>(null);
+  const [suggestions, setSuggestions] = useState<{ action: AiAction; platform?: AiPlatform; list: Suggestion[]; notice?: string } | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [undo, setUndo] = useState<{ previous: string } | null>(null);
 
@@ -72,7 +72,7 @@ export function AssistPanel({ subject, platform: fixedPlatform, text, fallbackTe
     startTransition(async () => {
       try {
         const r = await assistAction(payload);
-        if (r.ok) setSuggestions({ action, platform, list: r.suggestions });
+        if (r.ok) setSuggestions({ action, platform, list: r.suggestions, notice: r.notice });
         else setError(r.error);
       } catch {
         setError(AI_MESSAGES.generic);
@@ -158,6 +158,7 @@ export function AssistPanel({ subject, platform: fixedPlatform, text, fallbackTe
             {suggestions && (
               <>
                 <p className="type-meta">{suggestions.list.length} suggestion{suggestions.list.length === 1 ? "" : "s"}. Review, then choose.</p>
+                {suggestions.notice && <p className="type-meta text-foreground">{suggestions.notice}</p>}
                 <ol className="space-y-3">
                   {suggestions.list.map((s, i) => {
                     const tags = s.hashtags.join(" ");

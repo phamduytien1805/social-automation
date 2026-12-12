@@ -523,3 +523,8 @@ Existing integration tests that seed `template_version: 2` were bumped to 3 (oth
 6. Optional: confirm no token appears in Vercel runtime logs after a failed publish (Vercel > Logs), and that a failed target's error text shows `[REDACTED]` in place of any token.
 
 - 2026-12-11: Bento restyle reverted at user request (1601259), Swiss design system kept; the Overview page now adopts the bento grid arrangement (featured 2x2 Total posts tile with red top rule, 4 KPI tiles, wide Upcoming and Recent attempts panels) in Swiss style. See "Overview bento grid (Swiss)" in docs/design-system.md.
+
+## 2026-12-12: AI assistant answers in the user's language (step 1 of 2)
+- Root cause of English answers: English-only prompt, weak "keep the language" rule, nothing for generate/hashtags. Fix: `src/lib/ai/language.ts` (`detectLanguage`, `resolveOutputLanguage`), explicit language line ending every `<task>` block, system-prompt rule, verification + one retry in `runAssist` (second usage slot, both calls logged), Settings "AI output language" (auto | Tiếng Việt | English, `user_config.config.ai_language`, no migration). Details: architecture.md section 11.
+- Tests: `tests/unit/ai-language.test.ts` (detector, resolution), `tests/unit/ai-assist.test.ts` (prompt line per action, retry paths, translate unaffected).
+- Not verified: real model behaviour in Vietnamese (mocked client only); detector thresholds are heuristics.

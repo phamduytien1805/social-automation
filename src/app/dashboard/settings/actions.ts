@@ -5,7 +5,8 @@ import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { log } from "@/lib/log";
 import { AI_LIMITS } from "@/lib/ai/assist";
-import { saveBrandVoice } from "@/services/ai/assist.server";
+import { isLanguageSetting } from "@/lib/ai/language";
+import { saveAiLanguage, saveBrandVoice } from "@/services/ai/assist.server";
 import { DELETE_CONFIRMATION, profileSchema } from "@/lib/validation/auth";
 import { deleteAccount } from "@/services/account/delete-account.server";
 
@@ -59,6 +60,22 @@ export async function updateBrandVoice(_prev: BrandVoiceState, formData: FormDat
   }
   revalidatePath("/dashboard/settings");
   return { message: value.trim() ? "Brand voice saved" : "Brand voice removed" };
+}
+
+/** AI output language (auto | vi | en) in user_config.config.ai_language. */
+export async function updateAiLanguage(_prev: BrandVoiceState, formData: FormData): Promise<BrandVoiceState> {
+  const value = formData.get("ai_language");
+  if (!isLanguageSetting(value)) return { error: "Choose one of the listed languages." };
+  const supabase = await createClient();
+  const { data: { user } } = await supabase.auth.getUser();
+  if (!user) return { error: "Not signed in" };
+  try {
+    await saveAiLanguage(user.id, value);
+  } catch {
+    return { error: "Could not save the AI language" };
+  }
+  revalidatePath("/dashboard/settings");
+  return { message: "AI output language saved" };
 }
 
 export type DeleteAccountState = { error?: string };
