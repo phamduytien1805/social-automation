@@ -1,6 +1,6 @@
 # Product + Technical Audit
 
-**Status update 2026-12-11 (Audit fixes A):** items marked FIXED below were implemented after the audit (see docs/PROGRESS.md, "Audit fixes A"). Items marked FIXED (B) were implemented in **Audit fixes B** (owner-approved: sign-up allowlist, alerts banner + email, 6 h missed-window cutoff, delete my account). Everything else is as originally audited.
+**Status update 2026-12-11 (Audit fixes A):** items marked FIXED below were implemented after the audit (see docs/PROGRESS.md, "Audit fixes A"). Items marked FIXED (B) were implemented in **Audit fixes B** (owner-approved: sign-up allowlist, alerts banner + email, 6 h missed-window cutoff, delete my account). Items marked FIXED (C) were implemented in **Audit fixes C** (owner-approved: AI caption assistant, duplicate post, search + filters, per-platform stats, week/day calendar, Facebook video reconnect hint). Everything else is as originally audited.
 
 Date: 2026-12-11. Read-only audit (no code, migration or config changed; only this file was created).
 Method: code trace UI -> server action/route -> service -> DB/RPC -> n8n template -> callback; local checks run; Meta docs fetched 2026-12-11.
@@ -219,9 +219,9 @@ P1
 P2
 7. Proactive FB/IG token health check + notify. M.
 8. **FIXED (B)** Missed-window cutoff in `claim_due_targets`. S. Owner decision on the threshold.
-9. Duplicate-post action. S-M.
-10. Search + date filters on posts/history; index on `publish_attempts`. S.
-11. Per-platform success stats on the dashboard. S.
+9. **FIXED (C)** Duplicate-post action. S-M.
+10. **FIXED (C)** Search + date filters on posts/history; index on `publish_attempts`. S.
+11. **FIXED (C)** Per-platform success stats on the dashboard. S.
 12. IG `content_publishing_limit` pre-check. S-M.
 13. Auto-retry (once, delayed) for rate-limit failures. M.
 14. **FIXED (B)** Account deletion (including n8n workflow/credentials cleanup). M. Owner decision.
@@ -236,11 +236,11 @@ P2
 
 P3
 23. Engagement analytics via Meta insights (`instagram_manage_insights`, `threads_manage_insights`, `read_insights`). L; owner decision + reconnect; external Meta config.
-24. Week/day calendar, drag-to-reschedule. M.
+24. **FIXED (C)** (week/day views; drag-to-reschedule not done) Week/day calendar, drag-to-reschedule. M.
 25. Draft autosave. M.
 26. Drop dead `posts.hashtags`; remove page-load sweeper; make `authenticateCallback` throw on DB error (**FIXED dc63f18**); transactional results RPC. S each.
 27. Revoke Meta grant on disconnect; Page `tasks` warning. S.
-28. AI assistant. L, owner decision.
+28. **FIXED (C)** AI assistant. L, owner decision.
 29. Teams/workspaces/approvals. Requires owner decision (architecture); NOT recommended for the stated scope.
 
 Owner-decision items: sign-up restriction; notification channel; missed-window threshold; account deletion scope; analytics permissions; AI assistant; Workspace/Team/Approval (architecture); Meta data-deletion callback if ever leaving Dev mode.
@@ -263,6 +263,11 @@ Needs external setup: P1-1 (Meta Login Configuration), P1-6 (production tests), 
 Unverifiable from here: that the Auth hook and Vault secrets are active on hosted Supabase; production state of migration 20261217; real behavior of FB video, IG Reels, Threads video and carousels; Sentry (off); Vercel cron history.
 
 ---
+
+## Audit fixes C notes
+
+- Facebook video: the Accounts page and the composer now show "Reconnect this Page to allow video publishing" when `metadata.can_publish_video !== true` (FIXED (C)); the server only appends a warning to the success notice and never blocks.
+- Not done: drag-to-reschedule, pg_trgm search index (ilike with page limit is enough at personal scale).
 
 ## Surprises
 

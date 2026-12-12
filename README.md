@@ -1,12 +1,24 @@
-# Social Automation
+# Social Publisher
 
-Multi-tenant app to publish to Facebook Pages, Instagram and Threads (Next.js + Supabase + self-hosted n8n).
-Docs: `docs/PRD.md` (original requirements), `docs/architecture.md` (source of truth, overrides the PRD), `docs/PROGRESS.md` (status, decisions, next steps).
+A personal (single-owner, per-user tenancy) app to compose, schedule and publish posts to Facebook Pages, Instagram and Threads.
+Next.js 16 (App Router) + Supabase (Postgres, Auth, Storage, RLS) + a self-hosted n8n that performs the actual publishing.
+Docs: `docs/PRD.md` (original requirements), `docs/architecture.md` (source of truth, overrides the PRD), `docs/PROGRESS.md` (status, decisions, owner steps), `docs/AUDIT.md` (audit + fix status), `docs/design-system.md` (Swiss UI rules).
 
-Stack: Next.js 16 (App Router, `proxy.ts` instead of middleware), TypeScript strict, Tailwind 4, shadcn/ui, Supabase (Postgres/Auth/Storage/RLS), Zod, Vitest.
+## Features
+- **Accounts:** connect Facebook Pages (and their linked Instagram accounts) and Threads; tokens are AES-256-GCM encrypted; needs-reconnect detection; Facebook video-permission hint.
+- **Composer:** base caption plus per-platform overrides, multi-image/video media manager (reorder, validation per platform), live platform previews, draft / schedule (your local time) / publish now, optimistic locking on edits.
+- **AI caption assistant (Claude):** per caption "Assist" panel: generate from a brief, rewrite (tone), adapt to platform, suggest hashtags, translate. Suggestions only, you choose Replace / Add to end, with Undo. Optional brand voice in Settings. Needs `ANTHROPIC_API_KEY`; 30 requests per hour per user.
+- **Posts:** list with text search, status/platform tabs and date range; detail page with per-target status, retry, mark as published, reschedule/cancel, delete, **duplicate** (media is copied).
+- **History:** every publishing attempt with outcome/platform tabs, post search and date range.
+- **Calendar:** month, week and day views (mobile agenda fallback), times in your browser zone.
+- **Overview:** KPI tiles, upcoming scheduled, recent attempts and a per-platform success table (last 30 days).
+- **Reliability and safety:** scheduler heartbeat, 6 h missed-window cutoff, unknown-state handling, dashboard alert banner + digest e-mails (SMTP), sign-up allowlist, delete my account, per-user RLS on every table.
+
+## Stack
+Next.js 16 (`proxy.ts` instead of middleware), React 19, TypeScript strict, Tailwind 4 + shadcn/ui (Swiss design system), Supabase, Zod, `@anthropic-ai/sdk`, nodemailer, Sentry (optional), Vitest. Publishing runs in one n8n workflow per user that the app generates and reconciles (`src/services/n8n/`). pg_cron calls `/api/internal/dispatch` every minute; Vercel Cron refreshes Threads tokens daily.
 
 ## Prerequisites
-- Node 22 (`.nvmrc`): `source ~/.nvm/nvm.sh && nvm use` (the system default may be older)
+- Node 22 (`.nvmrc`): `source ~/.nvm/nvm.sh && nvm use`
 - pnpm 9
 - Docker (running) for the local Supabase stack
 
@@ -19,16 +31,50 @@ pnpm install
 cp supabase/.env.example supabase/.env      # Facebook login client id/secret (dummy values are fine for magic-link-only dev)
 pnpm supabase start -x logflare,vector,edge-runtime,imgproxy,studio,supavisor
 pnpm supabase status -o env                  # API_URL, ANON_KEY, SERVICE_ROLE_KEY
+# If start fails because supabase/.temp/rest-version pins an unpublished PostgREST version, move that git-ignored file aside for the start.
 
 # 2. app env
-cp .env.example .env.local                   # fill NEXT_PUBLIC_SUPABASE_ANON_KEY, SUPABASE_SERVICE_ROLE_KEY
+cp .env.example .env.local
 openssl rand -base64 32                      # -> TOKEN_ENCRYPTION_KEY
+# Set ALLOWED_EMAILS to your own email, otherwise nobody can sign in.
 
 # 3. run
-pnpm dev                                     # http://127.0.0.1:3001 (port fixed in package.json)
+pnpm dev                                     # http://127.0.0.1:3001
 ```
-Magic-link emails in local dev land in Mailpit: http://127.0.0.1:54324.
-Reset the DB (re-applies migrations): `pnpm supabase db reset`. Regenerate types: `pnpm db:types`.
+Magic-link emails in local dev land in Mailpit: http://127.0.0.1:54324. Reset the DB: `pnpm supabase db reset`. Regenerate types: `pnpm db:types`.
+
+## Environment variables (names only; see `.env.example` for notes)
+- Public: `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`, `NEXT_PUBLIC_SENTRY_DSN`.
+- Required server: `SUPABASE_SERVICE_ROLE_KEY`, `TOKEN_ENCRYPTION_KEY`, `TOKEN_ENCRYPTION_KEY_VERSION`, `APP_BASE_URL`; rotation: `TOKEN_ENCRYPTION_KEY_V<n>`.
+- Meta/Threads: `META_APP_ID`, `META_APP_SECRET`, `META_LOGIN_CONFIG_ID`, `META_CONNECT_CONFIG_ID`, `META_GRAPH_VERSION`, `THREADS_APP_ID`, `THREADS_APP_SECRET`.
+- n8n: `N8N_BASE_URL`, `N8N_API_KEY`, `N8N_BASIC_AUTH_USER`, `N8N_BASIC_AUTH_PASSWORD`, `N8N_RETIRED_CREDENTIAL_GRACE_SECONDS`.
+- Internal: `INTERNAL_API_SECRET`, `CRON_SECRET`.
+- Access and alerts: `ALLOWED_EMAILS`, `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `SMTP_FROM`.
+- AI assistant: `ANTHROPIC_API_KEY` (server only).
+- Optional Sentry: `SENTRY_DSN`, `SENTRY_AUTH_TOKEN`, `SENTRY_ORG`, `SENTRY_PROJECT`.
+
+## Scripts
+| Command | What |
+|---|---|
+| `pnpm dev` / `pnpm build` / `pnpm start` | Next.js (port 3001) |
+| `pnpm typecheck` | `next typegen` + `tsc --noEmit` |
+| `pnpm lint` | ESLint |
+| `pnpm test` | Unit tests (no services needed) |
+| `pnpm test:rls` | RLS/grant tests against the local Supabase stack |
+| `pnpm test:integration` | Integration tests on the local stack (claim/results, reconcile against a fake n8n, duplicate, search, AI usage limit, ...) |
+| `pnpm n8n:reconcile -- --email <e>` / `-- --all` | Operator CLI: run the n8n reconcile (template upgrades, repairs) |
+| `pnpm secrets:reencrypt` | Re-encrypt stored secrets after a key rotation (dry run; `--apply`) |
+| `pnpm db:types` | Regenerate `src/types/database.ts` from the local DB |
+
+Tests never call real Meta, n8n or Anthropic APIs. CI (`.github/workflows/ci.yml`) runs typecheck, lint, unit tests, build and the RLS/integration tests.
+
+## Deployment and owner setup
+1. Vercel deploys every push (production on `main`). Set the env vars above in Vercel (at least the required server ones, `ALLOWED_EMAILS`, Meta/Threads, n8n, `CRON_SECRET`, SMTP for alerts, `ANTHROPIC_API_KEY` for the AI assistant).
+2. Database: pushing migrations to `main` runs the DB migrations workflow, or `pnpm supabase link --project-ref <ref>` then `pnpm supabase db push --remote` (CLI v3 targets the local stack without `--remote`). Latest: `20261220000001_audit_fixes_c.sql` (AI usage + indexes).
+3. Supabase Auth: Site URL/Redirect URLs = your app, custom SMTP, paste `supabase/templates/*` email templates, enable the hooks `public.reject_password_sessions` (Custom Access Token) and `public.allowlist_signup` (Before User Created; also insert invited emails into `allowed_emails`).
+4. Scheduler: Vault secrets `dispatch_url` and `dispatch_secret` (= `CRON_SECRET`); see docs/PROGRESS.md Phase 6.
+5. n8n VPS: `infra/n8n/README.md`.
+6. Meta: Facebook Login for Business configuration must include `publish_video`; reconnect Pages afterwards. Threads app: redirect, uninstall and delete URLs below.
 
 ## Authentication
 Passwordless only: "Continue with Facebook" (Supabase `facebook` provider, scopes `public_profile email`) or an emailed magic link. Signing in the first time creates the account; a DB trigger creates the profile.

@@ -84,8 +84,8 @@ describe.skipIf(!up)("Audit fixes C integration (local Supabase)", () => {
       const p = await svc.from("posts").insert({ user_id: A.id, caption: "Original caption", title: "My title", status: "published" }).select("id").single();
       await svc.from("post_targets").insert([
         { post_id: p.data!.id, user_id: A.id, social_account_id: fb, platform: "facebook", status: "published", caption_override: "FB only" },
-        { post_id: p.data!.id, user_id: A.id, social_account_id: th, platform: "threads", status: "failed" },
-        { post_id: p.data!.id, user_id: A.id, social_account_id: gone, platform: "instagram", status: "failed" },
+        { post_id: p.data!.id, user_id: A.id, social_account_id: th, platform: "threads", status: "published" },
+        { post_id: p.data!.id, user_id: A.id, social_account_id: gone, platform: "instagram", status: "published" },
       ]);
       const src = await upload(A);
       await svc.from("post_media").insert({ user_id: A.id, post_id: p.data!.id, storage_path: src, mime_type: "image/jpeg", media_type: "image", size_bytes: JPEG.length, width: 800, height: 800, position: 0 });
