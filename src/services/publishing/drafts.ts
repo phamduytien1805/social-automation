@@ -1,6 +1,7 @@
 import "server-only";
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
+import { locationSchema } from "@/lib/location";
 import { cleanOverrides, PLATFORMS, validateComposer, validateDraft, type Overrides, type Platform } from "@/lib/validation/composer";
 import { MEDIA_LIMITS, mediaIssueMessages, validateMediaSet, type MediaSetItem } from "@/lib/validation/media-set";
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -17,6 +18,8 @@ export const draftInputSchema = z.object({
   mediaIds: z.array(z.uuid()).max(MEDIA_LIMITS.maxItems, `A post can have at most ${MEDIA_LIMITS.maxItems} images or videos.`).optional(),
   /** Legacy single media id (same as `mediaIds: [id]`); ignored when `mediaIds` is given. */
   mediaId: z.uuid().nullable().optional(),
+  /** Optional place tag (Facebook `place` / Instagram `location_id`); null/absent = none. */
+  location: locationSchema.nullable().optional(),
 });
 export type DraftInput = z.input<typeof draftInputSchema>;
 
@@ -69,7 +72,7 @@ export async function createDraft(userId: string, raw: DraftInput): Promise<Draf
     if (m?.length !== d.mediaIds.length) return { ok: false, error: rpcError("bad_media") };
   }
 
-  const { data: post, error } = await db.from("posts").insert({ user_id: userId, caption: d.caption }).select("id, version").single();
+  const { data: post, error } = await db.from("posts").insert({ user_id: userId, caption: d.caption, location_id: d.location?.id ?? null, location_name: d.location?.name ?? null }).select("id, version").single();
   if (error || !post) {
     adminError("create draft", error);
     return { ok: false, error: "Could not save the draft" };
@@ -116,6 +119,7 @@ export async function saveDraft(userId: string, postId: string, expectedVersion:
     p_overrides: overrides,
     p_media_ids: d.mediaIds, // ordered; [] = no media
     p_mode: mode.kind,
+    ...(d.location ? { p_location_id: d.location.id, p_location_name: d.location.name } : {}),
     ...(mode.kind === "scheduled" ? { p_due_at: mode.dueAt.toISOString(), p_timezone: mode.timezone ?? undefined } : {}),
   });
   const row = data?.[0];

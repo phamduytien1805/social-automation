@@ -6,6 +6,8 @@
  * `GET /me/accounts`; `POST /{page-id}/feed` (message) returns `{id}`; `POST /{page-id}/photos` (url, caption) returns
  * `{id, post_id}`; Instagram: `POST /{ig}/media` (image_url, caption), `GET /{container}?fields=status_code`
  * (IN_PROGRESS|FINISHED|ERROR|EXPIRED|PUBLISHED), `POST /{ig}/media_publish` (creation_id), 100 posts / 24 h.
+ * Place search (verified 2026-12-12): `GET /pages/search?q=&fields=id,name,location,link` with a USER access token; results
+ * without `location` are not location pages and are dropped. `/search?type=place` is deprecated.
  * IG profile fields (`username`, `profile_picture_url`) are read with the parent Page token (from prior knowledge,
  * the docs page for the IG User node returned 404 when fetched).
  */
@@ -87,14 +89,46 @@ export interface InstagramProfile {
   pictureUrl: string | null;
 }
 
+export interface PlaceResult {
+  id: string;
+  name: string;
+  city: string | null;
+  country: string | null;
+  street: string | null;
+}
+
+const placeSchema = z.object({
+  id: z.string().regex(/^\d{1,24}$/),
+  name: z.string().min(1),
+  location: z.object({ city: z.string().optional(), country: z.string().optional(), street: z.string().optional() }).loose().optional(),
+});
+export const MAX_PLACE_RESULTS = 8;
+
+/** Keep only results that are real locations (have `location` data), at most MAX_PLACE_RESULTS, de-duplicated by id. */
+export function mapPlaceResults(json: unknown): PlaceResult[] {
+  const data = (json as { data?: unknown } | null)?.data;
+  if (!Array.isArray(data)) return [];
+  const seen = new Set<string>();
+  const out: PlaceResult[] = [];
+  for (const item of data) {
+    const p = placeSchema.safeParse(item);
+    if (!p.success || !p.data.location || seen.has(p.data.id)) continue;
+    seen.add(p.data.id);
+    const l = p.data.location;
+    out.push({ id: p.data.id, name: p.data.name.slice(0, 200), city: l.city?.trim() || null, country: l.country?.trim() || null, street: l.street?.trim() || null });
+    if (out.length >= MAX_PLACE_RESULTS) break;
+  }
+  return out;
+}
+
 export function createGraphClient(cfg: GraphConfig) {
   const doFetch = cfg.fetch ?? fetch;
   const base = `https://graph.facebook.com/${cfg.version}`;
 
-  async function get<T>(url: string, schema: z.ZodType<T>): Promise<T> {
+  async function get<T>(url: string, schema: z.ZodType<T>, headers?: Record<string, string>): Promise<T> {
     let res: Response;
     try {
-      res = await doFetch(url, { signal: AbortSignal.timeout(15_000) });
+      res = await doFetch(url, { signal: AbortSignal.timeout(15_000), ...(headers ? { headers } : {}) });
     } catch {
       throw new GraphError("Could not reach Facebook");
     }
@@ -108,6 +142,17 @@ export function createGraphClient(cfg: GraphConfig) {
     return p.data;
   }
 
+  /** Same exchange, also returning `expires_in` seconds when Meta sends it (stored for the place-search token). */
+  async function exchangeLongLivedWithExpiry(shortToken: string): Promise<{ token: string; expiresIn: number | null }> {
+    const u = new URL(`${base}/oauth/access_token`);
+    u.searchParams.set("grant_type", "fb_exchange_token");
+    u.searchParams.set("client_id", cfg.appId);
+    u.searchParams.set("client_secret", cfg.appSecret);
+    u.searchParams.set("fb_exchange_token", shortToken);
+    const r = await get(u.toString(), tokenResponse);
+    return { token: r.access_token, expiresIn: r.expires_in ?? null };
+  }
+
   return {
     async exchangeCode(code: string, redirectUri: string): Promise<string> {
       const u = new URL(`${base}/oauth/access_token`);
@@ -117,13 +162,21 @@ export function createGraphClient(cfg: GraphConfig) {
       u.searchParams.set("code", code);
       return (await get(u.toString(), tokenResponse)).access_token;
     },
+    exchangeLongLivedWithExpiry,
     async exchangeLongLived(shortToken: string): Promise<string> {
-      const u = new URL(`${base}/oauth/access_token`);
-      u.searchParams.set("grant_type", "fb_exchange_token");
-      u.searchParams.set("client_id", cfg.appId);
-      u.searchParams.set("client_secret", cfg.appSecret);
-      u.searchParams.set("fb_exchange_token", shortToken);
-      return (await get(u.toString(), tokenResponse)).access_token;
+      return (await exchangeLongLivedWithExpiry(shortToken)).token;
+    },
+    /**
+     * `GET /pages/search?q=...&fields=id,name,location,link` (Pages Search, needs a USER access token). The token travels in
+     * the Authorization header, never in the URL. Results without `location` are dropped (see `mapPlaceResults`).
+     */
+    async searchPlaces(token: string, query: string): Promise<PlaceResult[]> {
+      const u = new URL(`${base}/pages/search`);
+      u.searchParams.set("q", query);
+      u.searchParams.set("fields", "id,name,location,link");
+      u.searchParams.set("limit", "15");
+      const r = await get(u.toString(), z.unknown(), { Authorization: `Bearer ${token}` });
+      return mapPlaceResults(r);
     },
     /** Username + avatar of a linked Instagram account, read with that Page's token. Never throws: falls back to nulls. */
     async getInstagramProfile(igUserId: string, pageToken: string): Promise<InstagramProfile> {

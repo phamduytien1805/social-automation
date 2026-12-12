@@ -18,7 +18,7 @@ export type DuplicateResult = { ok: true; postId: string; skippedAccounts: numbe
  */
 export async function duplicatePost(userId: string, postId: string): Promise<DuplicateResult> {
   const db = createAdminClient();
-  const { data: post } = await db.from("posts").select("id, title, caption").eq("id", postId).eq("user_id", userId).maybeSingle();
+  const { data: post } = await db.from("posts").select("id, title, caption, location_id, location_name").eq("id", postId).eq("user_id", userId).maybeSingle();
   if (!post) return { ok: false, error: "Post not found." };
 
   const [{ data: targets }, { data: media }] = await Promise.all([
@@ -82,7 +82,7 @@ export async function duplicatePost(userId: string, postId: string): Promise<Dup
     copiedIds.push(row.id);
   }
 
-  const created = await createDraft(userId, { caption: post.caption, accountIds, overrides: cleanOverrides(overrides, kept.map((t) => t.platform as Platform)), mediaIds: copiedIds });
+  const created = await createDraft(userId, { caption: post.caption, accountIds, overrides: cleanOverrides(overrides, kept.map((t) => t.platform as Platform)), mediaIds: copiedIds, location: post.location_id && post.location_name ? { id: post.location_id, name: post.location_name } : null });
   if (!created.ok) {
     await rollback();
     return { ok: false, error: created.error };

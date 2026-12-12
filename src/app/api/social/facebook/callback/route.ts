@@ -2,6 +2,7 @@ import type { NextRequest } from "next/server";
 import { relativeRedirect } from "@/lib/http/redirect";
 import { createClient } from "@/lib/supabase/server";
 import { getGraphClient } from "@/services/meta/graph.server";
+import { saveMetaUserToken } from "@/services/meta/user-token.server";
 import { CONNECT_STATE_COOKIE, verifyState } from "@/services/meta/oauth-state";
 import { createConnectSession, purgeExpiredConnectSessions } from "@/services/social/connect-sessions";
 import { log } from "@/lib/log";
@@ -28,10 +29,16 @@ export async function GET(request: NextRequest) {
   try {
     const { client, redirectUri } = getGraphClient();
     const short = await client.exchangeCode(code, redirectUri);
-    const long = await client.exchangeLongLived(short);
+    const { token: long, expiresIn } = await client.exchangeLongLivedWithExpiry(short);
     const pages = await client.listPages(long);
     const granted = await client.listGrantedPermissions(long);
     if (pages.length === 0) return finish(back("No Facebook Pages were granted. Select at least one Page in the dialog."));
+    // Fallback credential for place search only (encrypted, service-role table). Failing to store it must not break connecting.
+    try {
+      await saveMetaUserToken(user.id, long, expiresIn);
+    } catch {
+      log.error("[facebook-connect] could not store the user token for location search");
+    }
     await purgeExpiredConnectSessions(user.id);
     const id = await createConnectSession(user.id, {
       granted_permissions: granted,

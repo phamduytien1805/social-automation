@@ -28,16 +28,35 @@ export function friendlyGraphMessage(code: number | undefined, subcode: number |
   return message;
 }
 
+/**
+ * Invalid location / place errors. Instagram: `INSTAGRAM_PLATFORM_API__INVALID_LOCATION_ID` (Meta docs, checked 2026-12-12).
+ * Facebook's exact text for a bad `place` is not documented, so this also matches the common wordings.
+ */
+const LOCATION_ERROR = /INVALID_LOCATION|location[_ ]?id|invalid[^.]{0,30}\b(location|place)\b|\b(location|place)\b[^.]{0,40}(invalid|not valid|does not exist|not found)/i;
+
+export function isLocationError(text: string): boolean {
+  return LOCATION_ERROR.test(text);
+}
+
+export function locationErrorMessage(platform?: string): string {
+  const who = platform === "instagram" ? "Instagram" : platform === "facebook" ? "Facebook" : "The platform";
+  return `${who} rejected the location. Pick another place or remove it.`;
+}
+
 /** Normalize the error n8n reports (string or Graph error object) into a short message + invalid-token flag. */
 export function normalizeError(error: ResultItem["error"], platform?: string): NormalizedError | null {
   if (error === null || error === undefined) return null;
   // Redact BEFORE anything is stored or shown: n8n forwards raw Graph error bodies (C8).
   if (typeof error === "string") {
+    if (platform !== "threads" && isLocationError(error)) return { message: locationErrorMessage(platform), invalidToken: false };
     return { message: redactString(error).slice(0, 1000), invalidToken: isInvalidTokenError(undefined, error) };
   }
   const code = num(error.code);
   const subcode = num(error.error_subcode);
   const raw = redactString(error.message ?? "Publish failed").slice(0, 1000);
+  if (platform !== "threads" && isLocationError([raw, typeof error.error_user_msg === "string" ? error.error_user_msg : "", typeof error.error_user_title === "string" ? error.error_user_title : ""].join(" "))) {
+    return { message: `${locationErrorMessage(platform)}${code !== undefined ? ` (code ${code}${subcode !== undefined ? `/${subcode}` : ""})` : ""}`, code, subcode, invalidToken: false };
+  }
   let friendly = friendlyGraphMessage(code, subcode, raw);
   if (platform === "threads" && (code === 4 || code === 17 || code === 32 || code === 613 || /publishing limit|rate limit|too many/i.test(raw))) {
     friendly = "Threads publishing limit reached (250 posts per 24 hours). Try again later.";

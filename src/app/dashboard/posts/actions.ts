@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import { redactString } from "@/lib/redact";
+import { parseLocationFields } from "@/lib/location";
 import { PLATFORMS, type Overrides } from "@/lib/validation/composer";
 import { createClient } from "@/lib/supabase/server";
 import { createDraft, publishDraft, saveDraft, validateInputForPublish, type SaveMode } from "@/services/publishing/drafts";
@@ -45,6 +46,7 @@ export async function composerAction(_prev: ComposerState, formData: FormData): 
     overrides,
     // Ordered: one hidden `media_id` input per item, in display order (a single one works too).
     mediaIds: formData.getAll("media_id").map(String).filter(Boolean),
+    location: parseLocationFields(formData.get("location_id"), formData.get("location_name")),
   };
 
   let scheduledIso = "";
