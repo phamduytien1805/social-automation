@@ -6,6 +6,7 @@ import { z } from "zod";
 import { getServerMessage } from "@/i18n/server";
 import { redactString } from "@/lib/redact";
 import { parseLocationFields } from "@/lib/location";
+import { normalizeNewlines } from "@/lib/validation/caption";
 import { PLATFORMS, type Overrides } from "@/lib/validation/composer";
 import { createClient } from "@/lib/supabase/server";
 import { createDraft, publishDraft, saveDraft, validateInputForPublish, type SaveMode } from "@/services/publishing/drafts";
@@ -44,9 +45,9 @@ export async function composerAction(_prev: ComposerState, formData: FormData): 
   const postId = postIdRaw ? z.uuid().safeParse(postIdRaw) : null;
   if (postId && !postId.success) return { error: "Invalid post" };
   const overrides: Overrides = {};
-  for (const p of PLATFORMS) overrides[p] = String(formData.get(`override_${p}`) ?? "");
+  for (const p of PLATFORMS) overrides[p] = normalizeNewlines(String(formData.get(`override_${p}`) ?? ""));
   const input = {
-    caption: String(formData.get("caption") ?? ""),
+    caption: normalizeNewlines(String(formData.get("caption") ?? "")),
     accountIds: formData.getAll("account_id").map(String),
     overrides,
     // Ordered: one hidden `media_id` input per item, in display order (a single one works too).

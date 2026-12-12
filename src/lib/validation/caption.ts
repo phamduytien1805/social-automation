@@ -36,3 +36,11 @@ export function validateCaption({ caption, hasImage, platforms }: CaptionCheckIn
   }
   return errors;
 }
+
+/**
+ * Browsers submit textarea line breaks as CRLF in form posts. Store a single "\n" per break: every line break and blank
+ * line is kept as typed, only the encoding is normalised.
+ */
+export function normalizeNewlines(text: string): string {
+  return text.replace(/\r\n?/g, "\n");
+}
