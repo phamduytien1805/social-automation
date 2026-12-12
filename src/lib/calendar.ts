@@ -67,3 +67,44 @@ export function bucketByDay<T extends { at: string }>(entries: T[], timeZone: st
   for (const list of out.values()) list.sort((a, b) => a.at.localeCompare(b.at));
   return out;
 }
+
+/* ---- week / day views (?view=week|day&date=YYYY-MM-DD) ---- */
+
+export type CalendarViewKind = "month" | "week" | "day";
+export const parseView = (v: string | undefined | null): CalendarViewKind => (v === "week" || v === "day" ? v : "month");
+
+/** ?date=YYYY-MM-DD as a real calendar date, else the fallback. */
+export function parseDay(value: string | undefined | null, fallback: string): string {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value ?? "");
+  if (!m) return fallback;
+  const d = new Date(Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3])));
+  return d.getUTCFullYear() === Number(m[1]) && d.getUTCMonth() === Number(m[2]) - 1 && d.getUTCDate() === Number(m[3]) ? (value as string) : fallback;
+}
+
+const keyOfDate = (d: Date) => dayKeyOf(d.getUTCFullYear(), d.getUTCMonth() + 1, d.getUTCDate());
+const dateOfKey = (k: string) => {
+  const [y, m, d] = k.split("-").map(Number);
+  return new Date(Date.UTC(y, m - 1, d));
+};
+
+export function shiftDay(key: string, delta: number): string {
+  const d = dateOfKey(key);
+  d.setUTCDate(d.getUTCDate() + delta);
+  return keyOfDate(d);
+}
+
+/** Monday of the week containing `key`. */
+export function weekStart(key: string): string {
+  return shiftDay(key, -((dateOfKey(key).getUTCDay() + 6) % 7));
+}
+
+/** The 7 day keys (Monday first) of the week containing `key`. */
+export function weekDays(key: string): string[] {
+  const s = weekStart(key);
+  return Array.from({ length: 7 }, (_, i) => shiftDay(s, i));
+}
+
+/** UTC query window for a span of days, widened by one day each side so any time zone's local days are covered. */
+export function daysQueryRange(firstKey: string, lastKey: string): { from: string; to: string } {
+  return { from: new Date(dateOfKey(firstKey).getTime() - 86_400_000).toISOString(), to: new Date(dateOfKey(lastKey).getTime() + 2 * 86_400_000).toISOString() };
+}
