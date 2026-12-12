@@ -7,6 +7,8 @@ import { redactString } from "@/lib/redact";
 import { PLATFORMS, type Overrides } from "@/lib/validation/composer";
 import { createClient } from "@/lib/supabase/server";
 import { createDraft, publishDraft, saveDraft, validateInputForPublish, type SaveMode } from "@/services/publishing/drafts";
+import { videoPublishWarning, videoPublishWarningForPost } from "@/services/publishing/video-warning";
+import { duplicatePost } from "@/services/publishing/duplicate";
 import { cancelScheduledPost, schedulePost, unschedulePost } from "@/services/publishing/schedule";
 import { cleanTimezone, parseScheduledAt } from "@/lib/validation/schedule";
 import { cancelTarget, deletePost, markTargetPublished, retryTargets, type ActionResult } from "@/services/publishing/transitions";
@@ -74,19 +76,22 @@ export async function composerAction(_prev: ComposerState, formData: FormData): 
     version = r.version;
   }
   revalidatePath("/dashboard/posts");
-  if (intent === "draft") return to(`/dashboard/posts/${id}`, "notice", "Draft saved.");
+  // Non-blocking: a video for a Facebook Page without the video permission only adds a warning to the success notice.
+  const warn = await videoPublishWarning(user.id, input.accountIds, input.mediaIds);
+  const withWarn = (text: string) => (warn ? `${text} ${warn}` : text);
+  if (intent === "draft") return to(`/dashboard/posts/${id}`, "notice", withWarn("Draft saved."));
 
   if (intent === "schedule") {
     // An existing post was scheduled atomically by save_post; a brand-new draft is scheduled right after creation.
-    if (postId?.success) return to(`/dashboard/posts/${id}`, "notice", "Scheduled.");
+    if (postId?.success) return to(`/dashboard/posts/${id}`, "notice", withWarn("Scheduled."));
     const s = await schedulePost(user.id, id, scheduledIso, { expectedVersion: version, timezone });
     if (!s.ok) return to(`/dashboard/posts/${id}/edit`, "error", `Saved as a draft, but not scheduled: ${s.error}`);
-    return to(`/dashboard/posts/${id}`, "notice", "Scheduled.");
+    return to(`/dashboard/posts/${id}`, "notice", withWarn("Scheduled."));
   }
 
   const pub = await publishDraft(user.id, id, undefined, { expectedVersion: version });
   if (!pub.ok) return to(`/dashboard/posts/${id}/edit`, "error", `Saved, but not published: ${pub.error}`);
-  return to(`/dashboard/posts/${id}`, "notice", pub.message);
+  return to(`/dashboard/posts/${id}`, "notice", withWarn(pub.message));
 }
 
 /** Resolve a target the caller can see through RLS (ownership check), returning its post id. */
@@ -182,7 +187,9 @@ export async function publishNowAction(formData: FormData) {
   const postId = String(formData.get("post_id") ?? "");
   const p = await ownedPost(postId);
   if (!p) return to("/dashboard/posts", "error", "Post not found.");
-  finish(postId, await publishDraft(p.userId, postId, undefined, { expectedVersion: versionOf(formData) }));
+  const r = await publishDraft(p.userId, postId, undefined, { expectedVersion: versionOf(formData) });
+  const warn = r.ok ? await videoPublishWarningForPost(p.userId, postId) : null;
+  finish(postId, r.ok && warn ? { ...r, message: `${r.message} ${warn}` } : r);
 }
 
 /** Change only the time of a scheduled post (`scheduled_at` is the UTC instant the browser computed from its local time). */
@@ -191,4 +198,16 @@ export async function rescheduleAction(formData: FormData) {
   const p = await ownedPost(postId);
   if (!p) return to("/dashboard/posts", "error", "Post not found.");
   finish(postId, await schedulePost(p.userId, postId, String(formData.get("scheduled_at") ?? ""), { expectedVersion: versionOf(formData), timezone: String(formData.get("timezone") ?? "") }));
+}
+
+/** Duplicate a post as a new draft (media is copied, not shared) and open it in the editor. */
+export async function duplicatePostAction(formData: FormData) {
+  const postId = String(formData.get("post_id") ?? "");
+  const p = await ownedPost(postId);
+  if (!p) return to("/dashboard/posts", "error", "Post not found.");
+  const r = await duplicatePost(p.userId, postId);
+  if (!r.ok) return to(`/dashboard/posts/${postId}`, "error", r.error);
+  revalidatePath("/dashboard/posts");
+  const skipped = r.skippedAccounts ? ` ${r.skippedAccounts} account${r.skippedAccounts === 1 ? " is" : "s are"} no longer connected and ${r.skippedAccounts === 1 ? "was" : "were"} left out.` : "";
+  return to(`/dashboard/posts/${r.postId}/edit`, "notice", `Duplicated as a new draft. Review it, then save, schedule or publish.${skipped}`);
 }

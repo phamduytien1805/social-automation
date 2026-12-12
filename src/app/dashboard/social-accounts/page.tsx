@@ -7,6 +7,7 @@ import { Section } from "@/components/section";
 import { StatusBadge } from "@/components/status-badge";
 import { Button } from "@/components/ui/button";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { canPublishVideoOf, VIDEO_RECONNECT_MESSAGE } from "@/lib/accounts";
 import { redactString } from "@/lib/redact";
 import { createClient } from "@/lib/supabase/server";
 import { getSetupState } from "@/services/n8n/status";
@@ -99,6 +100,9 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ e
                         <p className="type-meta">Token expires {new Date(a.token_expires_at).toLocaleDateString("en-US")} (refreshed automatically)</p>
                       )}
                       {typeof message === "string" && a.status !== "active" && <p className="text-danger">{redactString(message)}</p>}
+                      {a.platform === "facebook" && a.status === "active" && canPublishVideoOf(a.metadata) !== true && (
+                        <p className="type-meta"><span className="font-medium text-foreground">Video publishing: {canPublishVideoOf(a.metadata) === false ? "not allowed" : "not confirmed"}.</span> {VIDEO_RECONNECT_MESSAGE} (use Reconnect). Photos and text are not affected.</p>
+                      )}
                     </TableCell>
                     <TableCell>
                       <div className="flex justify-end gap-2">
