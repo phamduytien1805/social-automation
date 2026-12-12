@@ -51,6 +51,20 @@ export type Database = {
                   Relationships: [
                     
                   ]
+                },"meta_user_tokens": {
+                  Row: {
+                    "expires_at": string | null,"key_version": number,"token_enc": string,"updated_at": string,"user_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "expires_at"?: string | null,"key_version"?: number,"token_enc": string,"updated_at"?: string,"user_id": string
+                  }
+                  Update: {
+                    "expires_at"?: string | null,"key_version"?: number,"token_enc"?: string,"updated_at"?: string,"user_id"?: string
+                  }
+                  Relationships: [
+                    
+                  ]
                 },"n8n_credentials": {
                   Row: {
                     "created_at": string,"id": string,"kind": string,"n8n_credential_id": string,"social_account_id": string | null,"token_fingerprint": string | null,"updated_at": string,"user_id": string
@@ -161,14 +175,14 @@ isOneToOne: false
                   ]
                 },"posts": {
                   Row: {
-                    "caption": string,"created_at": string,"hashtags": (string)[],"id": string,"published_at": string | null,"scheduled_at": string | null,"status": string,"timezone": string,"title": string | null,"updated_at": string,"user_id": string,"version": number
+                    "caption": string,"created_at": string,"hashtags": (string)[],"id": string,"location_id": string | null,"location_name": string | null,"published_at": string | null,"scheduled_at": string | null,"status": string,"timezone": string,"title": string | null,"updated_at": string,"user_id": string,"version": number
                   }
                   ComputedFields: never
                   Insert: {
-                    "caption"?: string,"created_at"?: string,"hashtags"?: (string)[],"id"?: string,"published_at"?: string | null,"scheduled_at"?: string | null,"status"?: string,"timezone"?: string,"title"?: string | null,"updated_at"?: string,"user_id": string,"version"?: number
+                    "caption"?: string,"created_at"?: string,"hashtags"?: (string)[],"id"?: string,"location_id"?: string | null,"location_name"?: string | null,"published_at"?: string | null,"scheduled_at"?: string | null,"status"?: string,"timezone"?: string,"title"?: string | null,"updated_at"?: string,"user_id": string,"version"?: number
                   }
                   Update: {
-                    "caption"?: string,"created_at"?: string,"hashtags"?: (string)[],"id"?: string,"published_at"?: string | null,"scheduled_at"?: string | null,"status"?: string,"timezone"?: string,"title"?: string | null,"updated_at"?: string,"user_id"?: string,"version"?: number
+                    "caption"?: string,"created_at"?: string,"hashtags"?: (string)[],"id"?: string,"location_id"?: string | null,"location_name"?: string | null,"published_at"?: string | null,"scheduled_at"?: string | null,"status"?: string,"timezone"?: string,"title"?: string | null,"updated_at"?: string,"user_id"?: string,"version"?: number
                   }
                   Relationships: [
                     
@@ -378,7 +392,7 @@ isOneToOne: true
               "new_version": number,"removed_paths": (string)[],"result": string
             }[]
                            } |
-{ Args: { "p_account_ids": (string)[],"p_caption": string,"p_due_at"?: string,"p_expected_version": number,"p_media_ids": (string)[],"p_mode": string,"p_overrides": Json,"p_post_id": string,"p_timezone"?: string,"p_user_id": string }; Returns: {
+{ Args: { "p_account_ids": (string)[],"p_caption": string,"p_due_at"?: string,"p_expected_version": number,"p_location_id"?: string,"p_location_name"?: string,"p_media_ids": (string)[],"p_mode": string,"p_overrides": Json,"p_post_id": string,"p_timezone"?: string,"p_user_id": string }; Returns: {
               "new_version": number,"removed_paths": (string)[],"result": string
             }[]
                            },

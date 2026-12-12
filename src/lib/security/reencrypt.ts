@@ -6,6 +6,7 @@
  *   social_account_secrets.access_token_enc  (aad `social-account:<social_account_id>`)
  *   n8n_workflow_secrets.webhook_secret_enc  (aad `webhook-secret:<user_id>`)
  *   n8n_workflow_secrets.callback_secret_enc (aad `callback-secret:<user_id>`)
+ *   meta_user_tokens.token_enc               (aad `meta-user-token:<user_id>`)
  * `social_connect_sessions.payload_encrypted` is NOT migrated: rows are short-lived (minutes) and expire on their own.
  */
 import type { SupabaseClient } from "@supabase/supabase-js";
@@ -68,6 +69,24 @@ export async function reencryptAll(db: SupabaseClient<Database>, box: ReencryptB
       out.updated++;
     } catch (e) {
       fail("n8n_workflow_secrets", r.user_id, e);
+    }
+  }
+
+  const tkQ = db.from("meta_user_tokens").select("user_id, token_enc");
+  const { data: tks, error: tErr } = await (opts.userId ? tkQ.eq("user_id", opts.userId) : tkQ);
+  if (tErr) throw new Error(`load meta_user_tokens failed (${tErr.code ?? "no code"})`);
+  for (const r of tks ?? []) {
+    out.scanned++;
+    try {
+      const next = reencryptPayload(box, currentVersion, r.token_enc, `meta-user-token:${r.user_id}`);
+      if (!next) continue;
+      out.needed++;
+      if (!opts.apply) continue;
+      const { error } = await db.from("meta_user_tokens").update({ token_enc: next, key_version: currentVersion }).eq("user_id", r.user_id);
+      if (error) throw new Error(`update failed (${error.code ?? "no code"})`);
+      out.updated++;
+    } catch (e) {
+      fail("meta_user_tokens", r.user_id, e);
     }
   }
   return out;

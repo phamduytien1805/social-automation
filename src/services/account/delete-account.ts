@@ -8,8 +8,8 @@
  *   2. Storage: every object under `{user_id}/` in post-media.
  *   3. SQL: delete_user_data (post_targets -> social_accounts order, NO ACTION FK).
  *   4. Auth: admin deleteUser (cascades what is left).
- * Meta grants are not revoked: only per-Page tokens are stored (never the user token), so DELETE /me/permissions has no
- * valid credential to use; the user can remove the app in Facebook settings.
+ * Meta grants are not revoked by the app; the user can remove the app in Facebook settings. The stored Facebook user token
+ * (`meta_user_tokens`, used only for place search) is deleted by delete_user_data.
  */
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { redactString } from "@/lib/redact";
