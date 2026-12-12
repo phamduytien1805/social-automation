@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { Button } from "@/components/ui/button";
 import { Notice } from "@/components/notice";
 import { PlatformIcon } from "@/components/platform-icon";
@@ -36,6 +37,7 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
           </div>
           <MagicLinkForm />
           <p className="type-meta">Facebook login is identity only; it does not connect your Pages.</p>
+          <p className="type-meta">To connect Facebook, Instagram or Threads you need a tester invitation first. <Link className="underline underline-offset-2" href="/access">How to get access</Link></p>
         </div>
       </div>
     </main>

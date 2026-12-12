@@ -1,4 +1,5 @@
 import { Plug } from "lucide-react";
+import { AccessSteps } from "@/components/access-steps";
 import { EmptyState } from "@/components/empty-state";
 import { Notice } from "@/components/notice";
 import { PageHeader } from "@/components/page-header";
@@ -45,6 +46,14 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ e
       />
       {sp.error && <Notice tone="error">{sp.error}</Notice>}
       {sp.notice && <Notice tone="success">{sp.notice}</Notice>}
+
+      <details className="group border-y border-border py-3" open={!accounts?.length}>
+        <summary className="cursor-pointer list-none text-sm font-medium marker:hidden [&::-webkit-details-marker]:hidden">
+          <span className="mr-2 inline-block transition-transform duration-150 group-open:rotate-90" aria-hidden>›</span>
+          New here? How to get access to connect Facebook, Instagram and Threads
+        </summary>
+        <div className="pt-4 pl-5"><AccessSteps /></div>
+      </details>
 
       {setup && (
         <Section eyebrow="Infrastructure" title="Publishing setup">

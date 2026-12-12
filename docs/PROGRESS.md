@@ -555,3 +555,7 @@ Existing integration tests that seed `template_version: 2` were bumped to 3 (oth
 - Login page now says accounts are created on first sign-in; privacy page no longer says invitation-only.
 - Note: new users can only connect Facebook/Instagram/Threads once the Meta app is Live with approved permissions (Development mode = app roles only).
 - Checks: lint 0 errors, tsc, unit 287, rls 53, integration 127, build.
+
+## 2026-12-12 — Tester access guide
+- Meta app stays in Development mode; new users must be added as Testers (Facebook app roles + Threads Testers) to connect accounts.
+- New `src/components/access-steps.tsx` (4 steps: ask owner, accept at developers.facebook.com/requests, accept on threads.net Settings → Account → Website permissions → Invites, connect/reconnect). Shown on public `/access` (share this link with testers), as a collapsible on Accounts (open when no accounts), and linked from the login page. Uses optional `PRIVACY_CONTACT_EMAIL` as the owner contact.
