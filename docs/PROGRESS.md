@@ -528,3 +528,8 @@ Existing integration tests that seed `template_version: 2` were bumped to 3 (oth
 - Root cause of English answers: English-only prompt, weak "keep the language" rule, nothing for generate/hashtags. Fix: `src/lib/ai/language.ts` (`detectLanguage`, `resolveOutputLanguage`), explicit language line ending every `<task>` block, system-prompt rule, verification + one retry in `runAssist` (second usage slot, both calls logged), Settings "AI output language" (auto | Tiếng Việt | English, `user_config.config.ai_language`, no migration). Details: architecture.md section 11.
 - Tests: `tests/unit/ai-language.test.ts` (detector, resolution), `tests/unit/ai-assist.test.ts` (prompt line per action, retry paths, translate unaffected).
 - Not verified: real model behaviour in Vietnamese (mocked client only); detector thresholds are heuristics.
+
+## 2026-12-12: AI assistant UX rework (step 2 of 2)
+- Replaced the below-the-box Assist panel with one-click chips attached to each caption box and a "Preview | AI suggestions" tab pair in the sticky right column (bottom sheet on mobile). Shared state in `AssistProvider`/`useAssist`; pure reducer + helpers in `src/lib/ai/assist-ui.ts`. `assist-panel.tsx` removed. Server action and rate limit unchanged. Details: architecture.md section 11, design-system.md "AI assist action bar and suggestions tab".
+- Tests: `tests/unit/assist-ui.test.ts` (reducer, hashtag append, apply, request building).
+- Not verified: browser behaviour (could not log in): tab keyboard handling, sheet focus, horizontal chip scroll, the live announcements. `/dashboard/posts/new` redirects to /login without a session; compilation is covered by `pnpm build`.

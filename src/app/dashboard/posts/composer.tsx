@@ -18,7 +18,9 @@ import { formatLocal } from "@/lib/posts/format";
 import { mediaIssueMessages, validateMediaSet } from "@/lib/validation/media-set";
 import { localInputToIso, toLocalInput, validateScheduleTime } from "@/lib/validation/schedule";
 import { composerAction, type ComposerState } from "./actions";
-import { AssistPanel } from "./assist-panel";
+import { AssistBar } from "./assist-bar";
+import { AssistProvider } from "./assist-context";
+import { AssistSidebar } from "./assist-sidebar";
 import { ComposerPreview } from "./composer-preview";
 import { InitialMedia, MediaManager, readyEntries, toSetItems, useMediaEntries } from "./media-manager";
 
@@ -113,6 +115,13 @@ export function Composer({ accounts, initial, initialError, aiConfigured }: { ac
 
   const busyAll = pending || manager.busy;
   return (
+    <AssistProvider
+      configured={aiConfigured}
+      platforms={platforms}
+      texts={{ base: caption, facebook: overrides.facebook ?? "", instagram: overrides.instagram ?? "", threads: overrides.threads ?? "" }}
+      open={["base", ...platforms.filter((p) => openOverrides.includes(p))]}
+      setText={(t, v) => (t === "base" ? setCaption(v) : setOverrides((o) => ({ ...o, [t]: v })))}
+    >
     <form action={action} className="grid grid-cols-1 gap-x-6 gap-y-10 md:grid-cols-12">
       {initial && <input type="hidden" name="post_id" value={initial.postId} />}
       {initial && <input type="hidden" name="version" value={initial.version} />}
@@ -127,7 +136,7 @@ export function Composer({ accounts, initial, initialError, aiConfigured }: { ac
             <div className="space-y-0.5">
               {platforms.map((p) => <Counter key={p} platform={p} text={effectiveCaption(caption, overrides, p)} />)}
             </div>
-            <AssistPanel subject="main caption" text={caption} onApply={setCaption} configured={aiConfigured} />
+            <AssistBar target="base" />
           </div>
 
           {platforms.length > 0 && (
@@ -142,7 +151,7 @@ export function Composer({ accounts, initial, initialError, aiConfigured }: { ac
                     <>
                       <Textarea rows={3} maxLength={GENERIC_CAPTION_MAX} aria-label={`${LABEL[p]} caption`} value={overrides[p] ?? ""} onChange={(e) => setOverrides((o) => ({ ...o, [p]: e.target.value }))} placeholder={`${LABEL[p]} only. Leave empty to use the base caption.`} />
                       <Counter platform={p} text={effectiveCaption(caption, overrides, p)} />
-                      <AssistPanel subject={`${LABEL[p]} caption`} platform={p} text={overrides[p] ?? ""} fallbackText={caption} onApply={(t) => setOverrides((o) => ({ ...o, [p]: t }))} configured={aiConfigured} />
+                      <AssistBar target={p} />
                     </>
                   )}
                 </div>
@@ -216,19 +225,24 @@ export function Composer({ accounts, initial, initialError, aiConfigured }: { ac
         </section>
       </div>
 
-      {/* Right column: live platform previews. Step 2 builds ComposerPreview; it receives the live form state. */}
+      {/* Right column: tabs Preview | AI suggestions (bottom sheet on mobile). */}
       <aside className="min-w-0 md:col-span-5" aria-label="Preview">
         <div className="md:sticky md:top-8">
-          <ComposerPreview
-            caption={caption}
-            overrides={overrides}
-            platforms={platforms}
-            accounts={accounts.filter((a) => selected.includes(a.id))}
-            media={previewMedia}
-            scheduledAtIso={scheduleIso && !pickedError ? scheduleIso : null}
+          <AssistSidebar
+            preview={
+              <ComposerPreview
+                caption={caption}
+                overrides={overrides}
+                platforms={platforms}
+                accounts={accounts.filter((a) => selected.includes(a.id))}
+                media={previewMedia}
+                scheduledAtIso={scheduleIso && !pickedError ? scheduleIso : null}
+              />
+            }
           />
         </div>
       </aside>
     </form>
+    </AssistProvider>
   );
 }
