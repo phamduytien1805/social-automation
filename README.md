@@ -50,7 +50,7 @@ Magic-link emails in local dev land in Mailpit: http://127.0.0.1:54324. Reset th
 - Meta/Threads: `META_APP_ID`, `META_APP_SECRET`, `META_LOGIN_CONFIG_ID`, `META_CONNECT_CONFIG_ID`, `META_GRAPH_VERSION`, `THREADS_APP_ID`, `THREADS_APP_SECRET`.
 - n8n: `N8N_BASE_URL`, `N8N_API_KEY`, `N8N_BASIC_AUTH_USER`, `N8N_BASIC_AUTH_PASSWORD`, `N8N_RETIRED_CREDENTIAL_GRACE_SECONDS`.
 - Internal: `INTERNAL_API_SECRET`, `CRON_SECRET`.
-- Access and alerts: `ALLOWED_EMAILS`, `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `SMTP_FROM`.
+- Access and alerts: `ALLOWED_EMAILS`, `PRIVACY_CONTACT_EMAIL` (optional, shown on the public `/privacy` page), `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `SMTP_FROM`.
 - AI assistant: `OPENROUTER_API_KEY` (server only); optional `AI_MODEL` (default `google/gemini-2.5-flash-lite`) and `AI_FALLBACK_MODELS` (comma list, default `qwen/qwen3.5-flash-02-23,openai/gpt-5-nano`).
 - Optional Sentry: `SENTRY_DSN`, `SENTRY_AUTH_TOKEN`, `SENTRY_ORG`, `SENTRY_PROJECT`.
 
