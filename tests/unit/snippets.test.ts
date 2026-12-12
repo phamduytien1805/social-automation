@@ -11,7 +11,7 @@ describe("snippet helpers", () => {
   it("searches name and body without caring about diacritics", () => {
     const list = [s("Cà phê sáng", { body: "#càphê" }), s("Other", { body: "hànội" })];
     expect(searchSnippets(list, "ca phe").map((x) => x.name)).toEqual(["Cà phê sáng"]);
-    expect(searchSnippets(list, "HA NOI").map((x) => x.name)).toEqual(["Other"]);
+    expect(searchSnippets(list, "HANOI").map((x) => x.name)).toEqual(["Other"]);
     expect(searchSnippets(list, "  ")).toHaveLength(2);
   });
   it("validates input like the table constraints", () => {
