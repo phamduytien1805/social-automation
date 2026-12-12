@@ -37,6 +37,20 @@ export type Database = {
                   Relationships: [
                     
                   ]
+                },"caption_snippets": {
+                  Row: {
+                    "body": string,"created_at": string,"id": string,"kind": string,"last_used_at": string | null,"name": string,"updated_at": string,"use_count": number,"user_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "body": string,"created_at"?: string,"id"?: string,"kind": string,"last_used_at"?: string | null,"name": string,"updated_at"?: string,"use_count"?: number,"user_id"?: string
+                  }
+                  Update: {
+                    "body"?: string,"created_at"?: string,"id"?: string,"kind"?: string,"last_used_at"?: string | null,"name"?: string,"updated_at"?: string,"use_count"?: number,"user_id"?: string
+                  }
+                  Relationships: [
+                    
+                  ]
                 },"meta_user_tokens": {
                   Row: {
                     "expires_at": string | null,"key_version": number,"token_enc": string,"updated_at": string,"user_id": string
