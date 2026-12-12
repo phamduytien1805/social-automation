@@ -32,7 +32,7 @@ export class MediaError extends Error {
 }
 
 /** Total bytes of the user's stored media (rows with an unknown size count as 0). Personal scale: one small query. */
-async function storageUsedBytes(userId: string): Promise<number> {
+export async function storageUsedBytes(userId: string): Promise<number> {
   const { data, error } = await createAdminClient().from("post_media").select("size_bytes").eq("user_id", userId);
   if (error) throw adminError("load storage usage", error);
   return (data ?? []).reduce((sum, r) => sum + Number(r.size_bytes ?? 0), 0);

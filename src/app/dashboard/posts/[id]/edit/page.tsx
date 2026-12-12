@@ -1,4 +1,5 @@
 import { notFound, redirect } from "next/navigation";
+import { Notice } from "@/components/notice";
 import { PageHeader } from "@/components/page-header";
 import { canModifyScheduled, isEditablePost, type TargetStatus } from "@/lib/posts/logic";
 import type { Overrides, Platform } from "@/lib/validation/composer";
@@ -9,7 +10,7 @@ import { aiConfigured } from "@/services/ai/assist.server";
 
 export const dynamic = "force-dynamic";
 
-export default async function Page({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ error?: string }> }) {
+export default async function Page({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ error?: string; notice?: string }> }) {
   const { id } = await params;
   const sp = await searchParams;
   const supabase = await createClient();
@@ -42,6 +43,7 @@ export default async function Page({ params, searchParams }: { params: Promise<{
         title={post.status === "scheduled" ? "Edit scheduled post" : "Edit draft"}
         description="Changes are saved when you press Save as draft, Schedule or Publish now."
       />
+      {sp.notice && <Notice tone="success">{sp.notice}</Notice>}
       <Composer accounts={accounts} aiConfigured={aiConfigured()} initialError={sp.error} initial={{ postId: post.id, version: post.version, caption: post.caption, overrides, accountIds: live.map((t) => t.social_account_id), media, scheduledAt: post.status === "scheduled" ? post.scheduled_at : null }} />
     </div>
   );

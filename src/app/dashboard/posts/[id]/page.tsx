@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { ExternalLink, Pencil, RotateCw } from "lucide-react";
+import { Copy, ExternalLink, Pencil, RotateCw } from "lucide-react";
 import { ConfirmForm } from "@/components/confirm-form";
 import { Col, Grid } from "@/components/grid";
 import { Notice } from "@/components/notice";
@@ -18,7 +18,7 @@ import { PLATFORM_LABEL, snippet } from "@/lib/posts/format";
 import { canCancelTarget, canDeletePost, canMarkPublished, canRetry, canModifyScheduled, canRetryAnyway, failedCount, isEditableDraft, UNKNOWN_MESSAGE, type PostStatus, type TargetStatus } from "@/lib/posts/logic";
 import { createClient } from "@/lib/supabase/server";
 import { sweepStuckTargets } from "@/services/publishing/transitions";
-import { cancelScheduledAction, cancelTargetAction, deletePostAction, markPublishedAction, publishNowAction, retryAllFailedAction, retryTargetAction, retryUnknownTargetAction, unscheduleAction } from "../actions";
+import { cancelScheduledAction, cancelTargetAction, deletePostAction, duplicatePostAction, markPublishedAction, publishNowAction, retryAllFailedAction, retryTargetAction, retryUnknownTargetAction, unscheduleAction } from "../actions";
 import { RescheduleForm } from "./reschedule-form";
 
 export const dynamic = "force-dynamic";
@@ -72,6 +72,10 @@ export default async function Page({ params, searchParams }: { params: Promise<{
                 <Button type="submit" variant="outline"><RotateCw /> Retry all failed ({nFailed})</Button>
               </form>
             )}
+            <form action={duplicatePostAction}>
+              <input type="hidden" name="post_id" value={post.id} />
+              <Button type="submit" variant="outline"><Copy /> Duplicate</Button>
+            </form>
             {(isEditableDraft(status) || scheduledOpen) && <Button asChild><Link href={`/dashboard/posts/${post.id}/edit`}><Pencil /> Edit</Link></Button>}
           </>
         }
