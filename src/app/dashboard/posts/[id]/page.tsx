@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { Copy, ExternalLink, Pencil, RotateCw } from "lucide-react";
+import { Copy, ExternalLink, MapPin, Pencil, RotateCw } from "lucide-react";
 import { ConfirmForm } from "@/components/confirm-form";
 import { Col, Grid } from "@/components/grid";
 import { Notice } from "@/components/notice";
@@ -33,7 +33,7 @@ export default async function Page({ params, searchParams }: { params: Promise<{
   const { data: post } = await supabase
     .from("posts")
     .select(
-      "id, caption, status, version, scheduled_at, created_at, published_at, post_media(storage_path, position, media_type, duration_ms), post_targets(id, platform, status, caption_override, last_error, platform_post_url, attempt_count, published_at, social_accounts(display_name, username), publish_attempts(id, started_at, finished_at, outcome, error, n8n_execution_id))",
+      "id, caption, status, location_id, location_name, version, scheduled_at, created_at, published_at, post_media(storage_path, position, media_type, duration_ms), post_targets(id, platform, status, caption_override, last_error, platform_post_url, attempt_count, published_at, social_accounts(display_name, username), publish_attempts(id, started_at, finished_at, outcome, error, n8n_execution_id))",
     )
     .eq("id", id)
     .maybeSingle();
@@ -60,6 +60,7 @@ export default async function Page({ params, searchParams }: { params: Promise<{
         description={
           <span className="flex flex-wrap items-center gap-x-3 gap-y-2">
             <StatusBadge status={post.status} />
+            {post.location_name && <span className="type-meta flex items-center gap-1"><MapPin aria-hidden className="size-3.5" /> {post.location_name}</span>}
             <span className="type-meta tabular">Created <LocalTime iso={post.created_at} />{post.published_at && <> · Published <LocalTime iso={post.published_at} /></>}</span>
           </span>
         }

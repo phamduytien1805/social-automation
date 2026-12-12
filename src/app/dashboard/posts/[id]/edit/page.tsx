@@ -16,7 +16,7 @@ export default async function Page({ params, searchParams }: { params: Promise<{
   const supabase = await createClient();
   const { data: post } = await supabase
     .from("posts")
-    .select("id, caption, status, version, scheduled_at, post_media(id, storage_path, width, height, position, media_type, duration_ms), post_targets(social_account_id, platform, status, caption_override)")
+    .select("id, caption, status, location_id, location_name, version, scheduled_at, post_media(id, storage_path, width, height, position, media_type, duration_ms), post_targets(social_account_id, platform, status, caption_override)")
     .eq("id", id)
     .maybeSingle();
   if (!post) notFound();
@@ -44,7 +44,7 @@ export default async function Page({ params, searchParams }: { params: Promise<{
         description="Changes are saved when you press Save as draft, Schedule or Publish now."
       />
       {sp.notice && <Notice tone="success">{sp.notice}</Notice>}
-      <Composer accounts={accounts} aiConfigured={aiConfigured()} initialError={sp.error} initial={{ postId: post.id, version: post.version, caption: post.caption, overrides, accountIds: live.map((t) => t.social_account_id), media, scheduledAt: post.status === "scheduled" ? post.scheduled_at : null }} />
+      <Composer accounts={accounts} aiConfigured={aiConfigured()} initialError={sp.error} initial={{ postId: post.id, version: post.version, caption: post.caption, overrides, accountIds: live.map((t) => t.social_account_id), media, scheduledAt: post.status === "scheduled" ? post.scheduled_at : null, location: post.location_id && post.location_name ? { id: post.location_id, name: post.location_name } : null }} />
     </div>
   );
 }

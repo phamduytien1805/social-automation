@@ -1,11 +1,12 @@
 "use client";
 
 import { useState } from "react";
-import { ChevronLeft, ChevronRight, CircleAlert, Eye, Video } from "lucide-react";
+import { ChevronLeft, ChevronRight, CircleAlert, Eye, MapPin, Video } from "lucide-react";
 import { EmptyState } from "@/components/empty-state";
 import { LocalTime } from "@/components/local-time";
 import { PLATFORM_NAME, PlatformIcon } from "@/components/platform-icon";
 import { formatDuration, facebookGrid } from "@/lib/media/items";
+import { locationIdForTarget, shortLocationName, type Location } from "@/lib/location";
 import { charStat, hashtagStat } from "@/lib/preview";
 import { FB_MIX_MESSAGE, facebookMixViolation } from "@/lib/validation/media-set";
 import { cn } from "@/lib/utils";
@@ -29,6 +30,8 @@ export interface ComposerPreviewProps {
   media: PreviewMedia[];
   /** UTC ISO instant of the chosen schedule, if valid. */
   scheduledAtIso: string | null;
+  /** Chosen location tag (shown only where the platform will really tag it). */
+  location?: Location | null;
 }
 
 function Meter({ label, count, limit, over }: { label: string; count: number; limit: number; over: boolean }) {
@@ -124,19 +127,25 @@ function MediaBlock({ platform, media }: { platform: Platform; media: PreviewMed
 }
 
 /** Neutral, monochrome sketch of how one platform lays a post out. Structure only, not the platform's real UI. */
-function PlatformPreview({ platform, caption, accounts, media, scheduledAtIso }: { platform: Platform; caption: string; accounts: ComposerAccount[]; media: PreviewMedia[]; scheduledAtIso: string | null }) {
+function PlatformPreview({ platform, caption, accounts, media, scheduledAtIso, location }: { platform: Platform; caption: string; accounts: ComposerAccount[]; media: PreviewMedia[]; scheduledAtIso: string | null; location?: Location | null }) {
   const names = accounts.map((a) => a.name);
   const name = names[0] ?? PLATFORM_NAME[platform];
   const extra = names.length > 1 ? ` +${names.length - 1}` : "";
   const chars = charStat(platform, caption);
   const tags = platform === "instagram" ? hashtagStat(caption) : null;
+  // Same rule as the dispatch payload: Threads and Facebook videos are never tagged.
+  const place = location && locationIdForTarget(platform, media, location.id) ? shortLocationName(location.name) : null;
   const igNoImage = platform === "instagram" && media.length === 0;
 
   const header = (
     <div className="flex items-center gap-2.5">
       <span aria-hidden className="flex size-8 shrink-0 items-center justify-center border border-border bg-surface-2 text-[13px] font-semibold">{name.charAt(0).toUpperCase()}</span>
       <div className="min-w-0">
-        <p className="truncate text-[13px] font-semibold">{name}{extra}</p>
+        <p className={cn("text-[13px] font-semibold", platform === "facebook" && place ? "break-words" : "truncate")}>
+          {name}{extra}
+          {platform === "facebook" && place && <span className="font-normal text-muted-foreground"> is at <span className="font-semibold text-foreground">{place}</span></span>}
+        </p>
+        {platform === "instagram" && place && <p className="type-meta flex items-center gap-1"><MapPin aria-hidden className="size-3 shrink-0" /> <span className="break-words">{place}</span></p>}
         <p className="type-meta">{scheduledAtIso ? <LocalTime iso={scheduledAtIso} prefix="Scheduled " /> : "Now"}</p>
       </div>
     </div>
@@ -184,7 +193,7 @@ function PlatformPreview({ platform, caption, accounts, media, scheduledAtIso }:
 }
 
 /** Per-platform previews with tabs (All + each selected platform). Lives inside the composer <form>: no submit buttons. */
-export function ComposerPreview({ caption, overrides, platforms, accounts, media, scheduledAtIso }: ComposerPreviewProps) {
+export function ComposerPreview({ caption, overrides, platforms, accounts, media, scheduledAtIso, location }: ComposerPreviewProps) {
   const [view, setView] = useState<"all" | Platform>("all");
   const active = view !== "all" && platforms.includes(view) ? view : "all";
   const shown = active === "all" ? platforms : [active];
@@ -225,6 +234,7 @@ export function ComposerPreview({ caption, overrides, platforms, accounts, media
               accounts={accounts.filter((a) => a.platform === p)}
               media={media}
               scheduledAtIso={scheduledAtIso}
+              location={location}
             />
           ))}
         </div>

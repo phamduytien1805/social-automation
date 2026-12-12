@@ -7,6 +7,7 @@ Docs: `docs/PRD.md` (original requirements), `docs/architecture.md` (source of t
 ## Features
 - **Accounts:** connect Facebook Pages (and their linked Instagram accounts) and Threads; tokens are AES-256-GCM encrypted; needs-reconnect detection; Facebook video-permission hint.
 - **Composer:** base caption plus per-platform overrides, multi-image/video media manager (reorder, validation per platform), live platform previews, draft / schedule (your local time) / publish now, optimistic locking on edits.
+- **Location tagging:** pick a Facebook place ("is at ...") with a searchable Location field; tagged on Facebook posts/photos and Instagram images, Reels and carousels (not Threads, not Facebook videos). Search uses your Page token, falling back to your stored Facebook user token (reconnect Facebook once to store it).
 - **AI caption assistant (OpenRouter):** per caption "Assist" panel: generate from a brief, rewrite (tone), adapt to platform, suggest hashtags, translate. Suggestions only, you choose Replace / Add to end, with Undo. Optional brand voice in Settings. Needs `OPENROUTER_API_KEY` (optional `AI_MODEL`, `AI_FALLBACK_MODELS`); 30 requests per hour per user.
 - **Posts:** list with text search, status/platform tabs and date range; detail page with per-target status, retry, mark as published, reschedule/cancel, delete, **duplicate** (media is copied).
 - **History:** every publishing attempt with outcome/platform tabs, post search and date range.

@@ -17,6 +17,8 @@ import { effectiveCaption, PLATFORMS, validateComposer, validateDraft, type Over
 import { formatLocal } from "@/lib/posts/format";
 import { mediaIssueMessages, validateMediaSet } from "@/lib/validation/media-set";
 import { localInputToIso, toLocalInput, validateScheduleTime } from "@/lib/validation/schedule";
+import { LocationField } from "./location-field";
+import { type Location } from "@/lib/location";
 import { composerAction, type ComposerState } from "./actions";
 import { AppliedBar, AssistField } from "./assist-field";
 import { AssistProvider } from "./assist-context";
@@ -41,6 +43,8 @@ export interface ComposerInitial {
   media: InitialMedia[];
   /** UTC ISO instant when editing a scheduled post, else null. */
   scheduledAt?: string | null;
+  /** Saved location tag (id + label), if any. */
+  location?: Location | null;
 }
 
 
@@ -72,6 +76,7 @@ export function Composer({ accounts, initial, initialError, aiConfigured }: { ac
   const [caption, setCaption] = useState(initial?.caption ?? "");
   const [overrides, setOverrides] = useState<Overrides>(initial?.overrides ?? {});
   const [openOverrides, setOpenOverrides] = useState<Platform[]>(PLATFORMS.filter((p) => initial?.overrides[p]));
+  const [location, setLocation] = useState<Location | null>(initial?.location ?? null);
   const [selected, setSelected] = useState<string[]>(initial?.accountIds ?? (accounts.length === 1 ? [accounts[0].id] : []));
   // Schedule: the picker works in the browser's local time; the UTC instant + IANA zone are attached at submit.
   const hydrated = useSyncExternalStore(subscribe, () => true, () => false); // false on the server + hydration pass: no zone-dependent markup
@@ -164,6 +169,13 @@ export function Composer({ accounts, initial, initialError, aiConfigured }: { ac
           {PLATFORMS.map((p) => <input key={p} type="hidden" name={`override_${p}`} value={platforms.includes(p) && openOverrides.includes(p) ? (overrides[p] ?? "") : ""} />)}
 
           <MediaManager manager={manager} issues={issueGroups} issuesId={mediaIssuesId} />
+          <LocationField
+            value={location}
+            onChange={setLocation}
+            platforms={platforms}
+            media={ready.map((e) => ({ type: e.kind }))}
+            facebookAccountId={accounts.find((a) => selected.includes(a.id) && a.platform === "facebook")?.id}
+          />
           {videoReconnect.length > 0 && (
             <Notice tone="info">
               <p className="font-medium">{VIDEO_RECONNECT_MESSAGE}</p>
@@ -237,6 +249,7 @@ export function Composer({ accounts, initial, initialError, aiConfigured }: { ac
             platforms={platforms}
             accounts={accounts.filter((a) => selected.includes(a.id))}
             media={previewMedia}
+            location={location}
             scheduledAtIso={scheduleIso && !pickedError ? scheduleIso : null}
           />
         </div>
