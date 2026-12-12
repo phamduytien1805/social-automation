@@ -1,6 +1,7 @@
 "use server";
 
 import { redirect } from "next/navigation";
+import { getTranslations } from "next-intl/server";
 import { createClient } from "@/lib/supabase/server";
 import { getServerEnv } from "@/lib/env.server";
 import { magicLinkSchema } from "@/lib/validation/auth";
@@ -28,14 +29,15 @@ export async function signInWithFacebook() {
 
 /** Magic link / OTP email. Signs up implicitly on first use. */
 export async function signInWithMagicLink(_prev: LoginState, formData: FormData): Promise<LoginState> {
+  const t = await getTranslations("msg");
   const parsed = magicLinkSchema.safeParse({ email: formData.get("email") });
-  if (!parsed.success) return { error: parsed.error.issues[0]?.message ?? "Invalid email" };
+  if (!parsed.success) return { error: t("invalidEmail") };
 
   const supabase = await createClient();
   const { error } = await supabase.auth.signInWithOtp({
     email: parsed.data.email,
     options: { shouldCreateUser: true, emailRedirectTo: callbackUrl() },
   });
-  if (error) return { error: "Could not send the sign-in link. Please try again in a moment." };
-  return { message: "Check your email for a sign-in link." };
+  if (error) return { error: t("magicLinkFailed") };
+  return { message: t("magicLinkSent") };
 }
