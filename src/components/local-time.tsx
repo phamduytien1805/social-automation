@@ -1,6 +1,7 @@
 "use client";
 
 import { useSyncExternalStore } from "react";
+import { useLocale } from "next-intl";
 import { formatLocal, formatUtc } from "@/lib/posts/format";
 
 const subscribe = () => () => {};
@@ -10,10 +11,11 @@ const subscribe = () => () => {};
  * form via getServerSnapshot, then React switches to the local form: no hydration mismatch.
  */
 export function LocalTime({ iso, prefix }: { iso: string | null | undefined; prefix?: string }) {
+  const locale = useLocale();
   const text = useSyncExternalStore(
     subscribe,
-    () => formatLocal(iso),
-    () => formatUtc(iso),
+    () => formatLocal(iso, undefined, locale),
+    () => formatUtc(iso, locale),
   );
   if (!iso) return null;
   return (

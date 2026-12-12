@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { getTranslations } from "next-intl/server";
 import { ChevronLeft, ChevronRight, History } from "lucide-react";
 import { EmptyState } from "@/components/empty-state";
 import { LinkTabs } from "@/components/link-tabs";
@@ -19,11 +20,13 @@ export const dynamic = "force-dynamic";
 const PAGE_SIZE = 50;
 
 const OUTCOMES = ["all", "success", "failed", "unknown"] as const;
-const OUTCOME_LABEL: Record<(typeof OUTCOMES)[number], string> = { all: "All", success: "Succeeded", failed: "Failed", unknown: "Unknown" };
 const PLATFORMS = ["all", "facebook", "instagram", "threads"] as const;
 
 export default async function Page({ searchParams }: { searchParams: Promise<{ outcome?: string; platform?: string; q?: string; from?: string; to?: string; tz?: string; page?: string }> }) {
   const sp = await searchParams;
+  const t = await getTranslations("history");
+  const tc = await getTranslations("common");
+  const noCaption = tc("noCaption");
   const outcome = OUTCOMES.find((o) => o === sp.outcome) ?? "all";
   const platform = PLATFORMS.find((p) => p === sp.platform) ?? "all";
   const page = Math.max(0, Number.parseInt(sp.page ?? "0", 10) || 0);
@@ -55,45 +58,45 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ o
 
   return (
     <div className="space-y-6">
-      <PageHeader eyebrow="Content" title="History" description="Every publishing attempt, newest first." />
-      {error && <Notice tone="error">Could not load publishing history. Try again.</Notice>}
+      <PageHeader eyebrow={tc("contentEyebrow")} title={t("title")} description={t("description")} />
+      {error && <Notice tone="error">{t("loadError")}</Notice>}
       <div className="space-y-2">
-        <LinkTabs label="Filter by outcome" items={OUTCOMES.map((o) => ({ href: href({ outcome: o }), label: OUTCOME_LABEL[o], active: o === outcome }))} />
-        <LinkTabs label="Filter by platform" items={PLATFORMS.map((p) => ({ href: href({ platform: p }), label: p === "all" ? "All platforms" : PLATFORM_NAME[p], active: p === platform }))} />
+        <LinkTabs label={t("filterOutcome")} items={OUTCOMES.map((o) => ({ href: href({ outcome: o }), label: t(`outcomes.${o}`), active: o === outcome }))} />
+        <LinkTabs label={tc("filterPlatform")} items={PLATFORMS.map((p) => ({ href: href({ platform: p }), label: p === "all" ? tc("allPlatforms") : PLATFORM_NAME[p], active: p === platform }))} />
       </div>
       <ListFilters
         hidden={{ outcome: outcome === "all" ? "" : outcome, platform: platform === "all" ? "" : platform }}
         q={search}
         from={from}
         to={to}
-        searchLabel="Post title or caption"
+        searchLabel={t("searchLabel")}
         clearHref={`/dashboard/history${queryString({ outcome, platform }, { outcome: "all", platform: "all" })}`}
         active={filtersActive}
       />
       {rows.length === 0 ? (
         <EmptyState
           icon={History}
-          title={outcome === "all" && platform === "all" && !filtersActive ? "No publishing history yet" : "No attempts match these filters"}
-          description={outcome === "all" && platform === "all" && !filtersActive ? "Attempts are logged here each time a post is sent to a platform." : "Try another filter, search or date range."}
+          title={outcome === "all" && platform === "all" && !filtersActive ? t("emptyTitle") : t("noMatchTitle")}
+          description={outcome === "all" && platform === "all" && !filtersActive ? t("emptyHint") : tc("noMatchHint")}
         />
       ) : (
         <Table className="min-w-[860px]">
-          <caption className="sr-only">Publishing attempts, newest first</caption>
+          <caption className="sr-only">{t("tableCaption")}</caption>
           <TableHeader>
             <TableRow className="hover:bg-transparent">
-              <TableHead>Time</TableHead>
-              <TableHead>Post</TableHead>
-              <TableHead>Account</TableHead>
-              <TableHead>Outcome</TableHead>
-              <TableHead>Error</TableHead>
-              <TableHead>Execution</TableHead>
+              <TableHead>{t("time")}</TableHead>
+              <TableHead>{tc("post")}</TableHead>
+              <TableHead>{tc("account")}</TableHead>
+              <TableHead>{t("outcome")}</TableHead>
+              <TableHead>{t("error")}</TableHead>
+              <TableHead>{t("execution")}</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
             {rows.map((a) => {
-              const t = a.post_targets;
-              const post = t?.posts;
-              const acct = t?.social_accounts;
+              const tg = a.post_targets;
+              const post = tg?.posts;
+              const acct = tg?.social_accounts;
               const err = a.error ? redactString(a.error) : null;
               return (
                 <TableRow key={a.id}>
@@ -101,14 +104,14 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ o
                   <TableCell className="max-w-56 text-[13px]">
                     {post ? (
                       <Link href={`/dashboard/posts/${post.id}`} className="block truncate font-medium underline-offset-4 hover:underline">
-                        {post.title?.trim() || snippet(post.caption, 60)}
+                        {post.title?.trim() || snippet(post.caption, 60, noCaption)}
                       </Link>
-                    ) : <span className="text-muted-foreground">Deleted post</span>}
+                    ) : <span className="text-muted-foreground">{t("deletedPost")}</span>}
                   </TableCell>
                   <TableCell className="text-[13px]">
                     <span className="flex items-center gap-2">
-                      {t && <PlatformIcon platform={t.platform} title={PLATFORM_NAME[t.platform]} />}
-                      <span className="truncate">{acct?.display_name ?? acct?.platform_account_id ?? "Unknown account"}</span>
+                      {tg && <PlatformIcon platform={tg.platform} title={PLATFORM_NAME[tg.platform]} />}
+                      <span className="truncate">{acct?.display_name ?? acct?.platform_account_id ?? t("unknownAccount")}</span>
                     </span>
                   </TableCell>
                   <TableCell><StatusBadge status={a.outcome ?? "in_progress"} /></TableCell>
@@ -128,10 +131,10 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ o
         </Table>
       )}
       {(page > 0 || hasNext) && (
-        <nav aria-label="Pagination" className="flex items-center justify-between">
-          {page > 0 ? <Button asChild variant="outline" size="sm"><Link href={href({ page: page - 1 })}><ChevronLeft /> Previous</Link></Button> : <span />}
-          <span className="type-meta tabular">Page {page + 1}</span>
-          {hasNext ? <Button asChild variant="outline" size="sm"><Link href={href({ page: page + 1 })}>Next <ChevronRight /></Link></Button> : <span />}
+        <nav aria-label={tc("pagination")} className="flex items-center justify-between">
+          {page > 0 ? <Button asChild variant="outline" size="sm"><Link href={href({ page: page - 1 })}><ChevronLeft /> {t("previous")}</Link></Button> : <span />}
+          <span className="type-meta tabular">{t("page", { n: page + 1 })}</span>
+          {hasNext ? <Button asChild variant="outline" size="sm"><Link href={href({ page: page + 1 })}>{t("next")} <ChevronRight /></Link></Button> : <span />}
         </nav>
       )}
     </div>

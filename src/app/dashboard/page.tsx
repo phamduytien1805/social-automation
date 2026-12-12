@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { getTranslations } from "next-intl/server";
 import { ArrowUpRight, CalendarClock, History, Plus } from "lucide-react";
 import { EmptyState } from "@/components/empty-state";
 import { LocalTime } from "@/components/local-time";
@@ -50,6 +51,7 @@ function Panel({ title, actions, children, className }: { title: string; actions
 }
 
 export default async function DashboardPage() {
+  const t = await getTranslations("dashboard");
   const supabase = await createClient();
   const count = (q: { count: number | null }) => q.count ?? 0;
   const head = { count: "exact", head: true } as const;
@@ -75,51 +77,51 @@ export default async function DashboardPage() {
   return (
     <div className="space-y-10">
       <PageHeader
-        eyebrow="Overview"
-        title="Dashboard"
-        description="Publishing status across your connected accounts."
-        actions={<Button asChild variant="accent"><Link href="/dashboard/posts/new"><Plus /> New post</Link></Button>}
+        eyebrow={t("eyebrow")}
+        title={t("title")}
+        description={t("description")}
+        actions={<Button asChild variant="accent"><Link href="/dashboard/posts/new"><Plus /> {t("newPost")}</Link></Button>}
       />
 
       {/* Bento arrangement, Swiss rendering: 4 cols (lg) / 2 (sm-md) / 1, dense flow, 20px gap; flat 1px-bordered tiles. */}
       <div className="grid grid-flow-dense grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-4">
-        <KpiTile featured label="Total posts" value={count(total)} href="/dashboard/posts" />
-        <KpiTile label="Published" value={count(published)} href="/dashboard/posts?status=published" />
-        <KpiTile label="Scheduled" value={count(scheduled)} href="/dashboard/posts?status=scheduled" />
-        <KpiTile label="Failed" value={failedCount} hint={failedCount > 0 ? "Needs attention" : undefined} href="/dashboard/posts?status=failed" />
-        <KpiTile label="Connected accounts" value={count(accounts)} href="/dashboard/social-accounts" />
+        <KpiTile featured label={t("totalPosts")} value={count(total)} href="/dashboard/posts" />
+        <KpiTile label={t("published")} value={count(published)} href="/dashboard/posts?status=published" />
+        <KpiTile label={t("scheduled")} value={count(scheduled)} href="/dashboard/posts?status=scheduled" />
+        <KpiTile label={t("failed")} value={failedCount} hint={failedCount > 0 ? t("needsAttention") : undefined} href="/dashboard/posts?status=failed" />
+        <KpiTile label={t("connectedAccounts")} value={count(accounts)} href="/dashboard/social-accounts" />
 
         <Panel
-          title="Upcoming scheduled"
-          actions={<><Button asChild variant="ghost" size="sm"><Link href="/dashboard/calendar">Calendar</Link></Button><Button asChild variant="ghost" size="sm"><Link href="/dashboard/posts?status=scheduled">View all</Link></Button></>}
+          title={t("upcoming")}
+          actions={<><Button asChild variant="ghost" size="sm"><Link href="/dashboard/calendar">{t("calendar")}</Link></Button><Button asChild variant="ghost" size="sm"><Link href="/dashboard/posts?status=scheduled">{t("viewAll")}</Link></Button></>}
         >
           {upcoming.data?.length ? (
             <ul className="divide-y divide-border">
               {upcoming.data.map((p) => (
                 <li key={p.id}>
                   <Link href={`/dashboard/posts/${p.id}`} className="flex items-baseline justify-between gap-4 px-5 py-3 transition-colors duration-150 hover:bg-surface-2/60 md:px-6">
-                    <span className="truncate text-sm font-medium">{p.title || "Untitled"}</span>
-                    <span className="type-meta tabular shrink-0">{p.scheduled_at ? <LocalTime iso={p.scheduled_at} /> : "Unscheduled"}</span>
+                    <span className="truncate text-sm font-medium">{p.title || t("untitled")}</span>
+                    <span className="type-meta tabular shrink-0">{p.scheduled_at ? <LocalTime iso={p.scheduled_at} /> : t("unscheduled")}</span>
                   </Link>
                 </li>
               ))}
             </ul>
           ) : (
             <div className="px-5 md:px-6">
-              <EmptyState className="border-y-0" icon={CalendarClock} title="Nothing scheduled" description="Scheduled posts will appear here in the order they publish." />
+              <EmptyState className="border-y-0" icon={CalendarClock} title={t("nothingScheduled")} description={t("nothingScheduledHint")} />
             </div>
           )}
         </Panel>
 
-        <Panel title="Recent publishing attempts" actions={<Button asChild variant="ghost" size="sm"><Link href="/dashboard/history">View all</Link></Button>}>
+        <Panel title={t("recentAttempts")} actions={<Button asChild variant="ghost" size="sm"><Link href="/dashboard/history">{t("viewAll")}</Link></Button>}>
           {recent.data?.length ? (
             <div className="-mb-px">
               <Table>
                 <TableHeader>
                   <TableRow className="hover:bg-transparent">
-                    <TableHead>When</TableHead>
-                    <TableHead>Outcome</TableHead>
-                    <TableHead>Detail</TableHead>
+                    <TableHead>{t("when")}</TableHead>
+                    <TableHead>{t("outcome")}</TableHead>
+                    <TableHead>{t("detail")}</TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody>
@@ -135,45 +137,45 @@ export default async function DashboardPage() {
             </div>
           ) : (
             <div className="px-5 md:px-6">
-              <EmptyState className="border-y-0" icon={History} title="No activity yet" description="Publishing attempts are logged here as posts go out." />
+              <EmptyState className="border-y-0" icon={History} title={t("noActivity")} description={t("noActivityHint")} />
             </div>
           )}
         </Panel>
 
-        <Panel title="By platform" className="lg:col-span-2" actions={<Button asChild variant="ghost" size="sm"><Link href="/dashboard/history">History</Link></Button>}>
+        <Panel title={t("byPlatform")} className="lg:col-span-2" actions={<Button asChild variant="ghost" size="sm"><Link href="/dashboard/history">{t("history")}</Link></Button>}>
           {stats.overall.published + stats.overall.failed + stats.overall.unknown === 0 ? (
             <div className="px-5 md:px-6">
-              <EmptyState className="border-y-0" icon={History} title="No attempts in the last 30 days" description="Per-platform results appear here once posts have been published." />
+              <EmptyState className="border-y-0" icon={History} title={t("noAttempts")} description={t("noAttemptsHint")} />
             </div>
           ) : (
             <div className="-mb-px">
               <Table>
-                <caption className="sr-only">Publishing attempts per platform, last 30 days</caption>
+                <caption className="sr-only">{t("platformTableCaption")}</caption>
                 <TableHeader>
                   <TableRow className="hover:bg-transparent">
-                    <TableHead>Platform</TableHead>
-                    <TableHead className="text-right">Published</TableHead>
-                    <TableHead className="text-right">Failed</TableHead>
-                    <TableHead>Success rate</TableHead>
+                    <TableHead>{t("platform")}</TableHead>
+                    <TableHead className="text-right">{t("published")}</TableHead>
+                    <TableHead className="text-right">{t("failed")}</TableHead>
+                    <TableHead>{t("successRate")}</TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody>
                   {[...stats.perPlatform, stats.overall].map((p) => (
                     <TableRow key={p.platform}>
-                      <TableCell className="font-medium">{p.platform === "all" ? "Overall" : <PlatformLabel platform={p.platform} />}</TableCell>
+                      <TableCell className="font-medium">{p.platform === "all" ? t("overall") : <PlatformLabel platform={p.platform} />}</TableCell>
                       <TableCell className="tabular text-right">{p.published}</TableCell>
-                      <TableCell className="tabular text-right">{p.failed}{p.unknown > 0 && <span className="type-meta"> (+{p.unknown} unknown)</span>}</TableCell>
+                      <TableCell className="tabular text-right">{p.failed}{p.unknown > 0 && <span className="type-meta"> {t("unknownCount", { n: p.unknown })}</span>}</TableCell>
                       <TableCell>
                         <div className="flex items-center gap-3">
                           <div aria-hidden className="h-1.5 w-24 shrink-0 bg-surface-2"><div className="h-full bg-foreground" style={{ width: `${Math.round((p.rate ?? 0) * 100)}%` }} /></div>
-                          <span className="tabular text-[13px]">{formatRate(p.rate)}</span>
+                          <span className="tabular text-[13px]">{p.rate === null ? t("noData") : formatRate(p.rate)}</span>
                         </div>
                       </TableCell>
                     </TableRow>
                   ))}
                 </TableBody>
               </Table>
-              <p className="type-meta px-5 py-3 md:px-6">Last 30 days, counted per publishing attempt (a retry is a new attempt). Success rate = published / (published + failed).</p>
+              <p className="type-meta px-5 py-3 md:px-6">{t("statsNote")}</p>
             </div>
           )}
         </Panel>

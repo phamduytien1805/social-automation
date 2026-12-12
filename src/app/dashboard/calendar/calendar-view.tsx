@@ -2,10 +2,12 @@
 
 import Link from "next/link";
 import { useSyncExternalStore } from "react";
+import { useLocale, useTranslations } from "next-intl";
 import { CalendarDays } from "lucide-react";
 import { EmptyState } from "@/components/empty-state";
 import { PlatformIcon } from "@/components/platform-icon";
 import { StatusBadge } from "@/components/status-badge";
+import { formatClock, formatDayKey, monthYearLabel, weekdayLabels } from "@/i18n/format";
 import { buildMonthGrid, bucketByDay, weekDays, type MonthRef } from "@/lib/calendar";
 import { cn } from "@/lib/utils";
 
@@ -19,8 +21,6 @@ export interface CalendarEntry {
 }
 
 const subscribe = () => () => {};
-const WEEKDAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
-const MONTH_NAMES = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
 
 /** Browser zone on the client; UTC for the server render and the hydration pass (same pattern as LocalTime). */
 function useTimeZone(): string {
@@ -31,26 +31,28 @@ function useTimeZone(): string {
   );
 }
 
-function timeLabel(iso: string, tz: string) {
-  return new Intl.DateTimeFormat("en-GB", { hour: "2-digit", minute: "2-digit", hour12: false, timeZone: tz }).format(new Date(iso));
-}
-
 function Entry({ e, tz }: { e: CalendarEntry; tz: string }) {
+  const locale = useLocale();
+  const ts = useTranslations("status");
   return (
     <Link
       href={`/dashboard/posts/${e.id}`}
       className="flex min-w-0 items-center gap-1.5 border-l-2 border-border px-1.5 py-1 text-[12px] leading-tight transition-colors duration-150 hover:bg-surface-2 data-[danger=true]:border-danger"
       data-danger={e.status === "failed"}
     >
-      <time dateTime={e.at} className="tabular shrink-0 text-muted-foreground" suppressHydrationWarning>{timeLabel(e.at, tz)}</time>
+      <time dateTime={e.at} className="tabular shrink-0 text-muted-foreground" suppressHydrationWarning>{formatClock(locale, e.at, tz)}</time>
       <span className="flex shrink-0 gap-0.5">{e.platforms.map((p) => <PlatformIcon key={p} platform={p} className="size-3" />)}</span>
       <span className="min-w-0 truncate">{e.title}</span>
-      <span className="sr-only">, {e.status.replace(/_/g, " ")}</span>
+      <span className="sr-only">, {ts.has(e.status) ? ts(e.status) : e.status.replace(/_/g, " ")}</span>
     </Link>
   );
 }
 
 export function CalendarView({ month, entries, todayIso }: { month: MonthRef; entries: CalendarEntry[]; todayIso: string }) {
+  const t = useTranslations("calendar");
+  const locale = useLocale();
+  const weekdays = weekdayLabels(locale);
+  const monthLabel = monthYearLabel(locale, month.year, month.month);
   const tz = useTimeZone();
   const weeks = buildMonthGrid(month);
   const byDay = bucketByDay(entries, tz);
@@ -60,16 +62,16 @@ export function CalendarView({ month, entries, todayIso }: { month: MonthRef; en
   const empty = agendaDays.length === 0;
 
   if (empty) {
-    return <EmptyState icon={CalendarDays} title={`Nothing in ${MONTH_NAMES[month.month - 1]} ${month.year}`} description="Scheduled, published and failed posts appear here on the day they go out." />;
+    return <EmptyState icon={CalendarDays} title={t("emptyMonth", { month: monthLabel })} description={t("emptyHint")} />;
   }
 
   return (
     <>
-      <p className="type-meta">Times shown in {tz.replace(/_/g, " ")}.</p>
+      <p className="type-meta">{t("timesIn", { tz: tz.replace(/_/g, " ") })}</p>
       {/* Desktop month grid */}
-      <div role="grid" aria-label={`${MONTH_NAMES[month.month - 1]} ${month.year}`} className="hidden border-t border-l border-border md:block">
+      <div role="grid" aria-label={monthLabel} className="hidden border-t border-l border-border md:block">
         <div role="row" className="grid grid-cols-7 bg-surface-2">
-          {WEEKDAYS.map((w) => (
+          {weekdays.map((w) => (
             <div key={w} role="columnheader" className="type-eyebrow border-r border-b border-border px-2 py-2">{w}</div>
           ))}
         </div>
@@ -86,11 +88,11 @@ export function CalendarView({ month, entries, todayIso }: { month: MonthRef; en
                 >
                   <p className={cn("tabular text-[12px] font-medium", d.key === today && "inline-flex size-5 items-center justify-center rounded-sm bg-foreground text-background")}>
                     {d.day}
-                    {d.key === today && <span className="sr-only"> (today)</span>}
+                    {d.key === today && <span className="sr-only"> {t("todaySr")}</span>}
                   </p>
                   {d.inMonth && shown.map((e) => <Entry key={e.id} e={e} tz={tz} />)}
                   {d.inMonth && list.length > shown.length && (
-                    <p className="type-meta px-1.5">+{list.length - shown.length} more (see Posts)</p>
+                    <p className="type-meta px-1.5">{t("more", { n: list.length - shown.length })}</p>
                   )}
                 </div>
               );
@@ -104,23 +106,20 @@ export function CalendarView({ month, entries, todayIso }: { month: MonthRef; en
   );
 }
 
-const DAY_LABEL = (k: string) => {
-  const [y, m, d] = k.split("-").map(Number);
-  return new Intl.DateTimeFormat("en-GB", { weekday: "short", day: "numeric", month: "short", timeZone: "UTC" }).format(new Date(Date.UTC(y, m - 1, d)));
-};
-
 /** Day-grouped list. `mobileOnly` hides it from md up (the month and week grids replace it there). */
 function Agenda({ keys, byDay, today, tz, mobileOnly = true }: { keys: string[]; byDay: Map<string, CalendarEntry[]>; today: string; tz: string; mobileOnly?: boolean }) {
+  const t = useTranslations("calendar");
+  const locale = useLocale();
   return (
-    <ol className={cn("divide-y divide-border border-y border-border", mobileOnly && "md:hidden")} aria-label="Agenda">
+    <ol className={cn("divide-y divide-border border-y border-border", mobileOnly && "md:hidden")} aria-label={t("agenda")}>
       {keys.map((k) => (
         <li key={k} className="space-y-2 py-3">
-          <h3 className="type-eyebrow">{DAY_LABEL(k)}{k === today && " (today)"}</h3>
+          <h3 className="type-eyebrow">{formatDayKey(locale, k, { weekday: "short", day: "numeric", month: "short" })}{k === today && ` ${t("todaySr")}`}</h3>
           <ul className="space-y-2">
             {(byDay.get(k) ?? []).map((e) => (
               <li key={e.id}>
                 <Link href={`/dashboard/posts/${e.id}`} className="flex items-center gap-3 py-1 transition-colors duration-150 hover:bg-surface-2/60">
-                  <time dateTime={e.at} className="tabular w-12 shrink-0 text-[13px] text-muted-foreground" suppressHydrationWarning>{timeLabel(e.at, tz)}</time>
+                  <time dateTime={e.at} className="tabular w-12 shrink-0 text-[13px] text-muted-foreground" suppressHydrationWarning>{formatClock(locale, e.at, tz)}</time>
                   <span className="flex shrink-0 gap-1">{e.platforms.map((p) => <PlatformIcon key={p} platform={p} />)}</span>
                   <span className="min-w-0 flex-1 truncate text-sm">{e.title}</span>
                   <StatusBadge status={e.status} />
@@ -138,6 +137,8 @@ const todayKeyIn = (todayIso: string, tz: string) => new Intl.DateTimeFormat("en
 
 /** Week: 7 day columns (md+), each entry list sorted by time; below md the same days as an agenda. */
 export function WeekView({ date, entries, todayIso }: { date: string; entries: CalendarEntry[]; todayIso: string }) {
+  const t = useTranslations("calendar");
+  const weekdays = weekdayLabels(useLocale());
   const tz = useTimeZone();
   const keys = weekDays(date);
   const byDay = bucketByDay(entries, tz);
@@ -145,12 +146,12 @@ export function WeekView({ date, entries, todayIso }: { date: string; entries: C
   const withEntries = keys.filter((k) => byDay.has(k));
   return (
     <>
-      <p className="type-meta">Times shown in {tz.replace(/_/g, " ")}.</p>
-      <div role="grid" aria-label="Week" className="hidden border-t border-l border-border md:block">
+      <p className="type-meta">{t("timesIn", { tz: tz.replace(/_/g, " ") })}</p>
+      <div role="grid" aria-label={t("weekGrid")} className="hidden border-t border-l border-border md:block">
         <div role="row" className="grid grid-cols-7">
           {keys.map((k, i) => (
             <div key={k} role="columnheader" className="type-eyebrow border-r border-b border-border bg-surface-2 px-2 py-2">
-              {WEEKDAYS[i]} <span className={cn("tabular", k === today && "ml-1 inline-flex min-w-5 items-center justify-center rounded-sm bg-foreground px-1 text-background")}>{Number(k.slice(8))}{k === today && <span className="sr-only"> (today)</span>}</span>
+              {weekdays[i]} <span className={cn("tabular", k === today && "ml-1 inline-flex min-w-5 items-center justify-center rounded-sm bg-foreground px-1 text-background")}>{Number(k.slice(8))}{k === today && <span className="sr-only"> {t("todaySr")}</span>}</span>
             </div>
           ))}
         </div>
@@ -162,20 +163,21 @@ export function WeekView({ date, entries, todayIso }: { date: string; entries: C
           ))}
         </div>
       </div>
-      {withEntries.length === 0 ? <EmptyState className="md:hidden" icon={CalendarDays} title="Nothing this week" description="Scheduled, published and failed posts appear here on the day they go out." /> : <Agenda keys={withEntries} byDay={byDay} today={today} tz={tz} />}
+      {withEntries.length === 0 ? <EmptyState className="md:hidden" icon={CalendarDays} title={t("emptyWeek")} description={t("emptyHint")} /> : <Agenda keys={withEntries} byDay={byDay} today={today} tz={tz} />}
     </>
   );
 }
 
 /** Day: a time-ordered list. */
 export function DayView({ date, entries, todayIso }: { date: string; entries: CalendarEntry[]; todayIso: string }) {
+  const t = useTranslations("calendar");
   const tz = useTimeZone();
   const byDay = bucketByDay(entries, tz);
   const today = todayKeyIn(todayIso, tz);
-  if (!byDay.has(date)) return <EmptyState icon={CalendarDays} title="Nothing on this day" description="Scheduled, published and failed posts appear here on the day they go out." />;
+  if (!byDay.has(date)) return <EmptyState icon={CalendarDays} title={t("emptyDay")} description={t("emptyHint")} />;
   return (
     <>
-      <p className="type-meta">Times shown in {tz.replace(/_/g, " ")}.</p>
+      <p className="type-meta">{t("timesIn", { tz: tz.replace(/_/g, " ") })}</p>
       <Agenda keys={[date]} byDay={byDay} today={today} tz={tz} mobileOnly={false} />
     </>
   );
