@@ -2,11 +2,13 @@ import Link from "next/link";
 import { ArrowUpRight, CalendarClock, History, Plus } from "lucide-react";
 import { EmptyState } from "@/components/empty-state";
 import { LocalTime } from "@/components/local-time";
+import { PlatformLabel } from "@/components/platform-icon";
 import { PageHeader } from "@/components/page-header";
 import { StatusBadge } from "@/components/status-badge";
 import { Button } from "@/components/ui/button";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { cn } from "@/lib/utils";
+import { formatRate, platformStats } from "@/lib/stats";
 import { redactString } from "@/lib/redact";
 import { createClient } from "@/lib/supabase/server";
 
@@ -52,7 +54,10 @@ export default async function DashboardPage() {
   const count = (q: { count: number | null }) => q.count ?? 0;
   const head = { count: "exact", head: true } as const;
 
-  const [total, published, scheduled, failed, accounts, upcoming, recent] = await Promise.all([
+  const sinceDate = new Date();
+  sinceDate.setUTCDate(sinceDate.getUTCDate() - 30);
+  const since = sinceDate.toISOString();
+  const [total, published, scheduled, failed, accounts, upcoming, recent, attempts] = await Promise.all([
     supabase.from("posts").select("id", head),
     supabase.from("posts").select("id", head).in("status", ["published", "partially_published"]),
     supabase.from("posts").select("id", head).eq("status", "scheduled"),
@@ -62,7 +67,9 @@ export default async function DashboardPage() {
       .order("scheduled_at", { ascending: true }).limit(5),
     supabase.from("publish_attempts").select("id,outcome,started_at,error")
       .order("started_at", { ascending: false }).limit(5),
+    supabase.from("publish_attempts").select("outcome, post_targets!inner(platform)").gte("started_at", since).limit(5000),
   ]);
+  const stats = platformStats((attempts.data ?? []).map((a) => ({ outcome: a.outcome, platform: a.post_targets.platform })));
 
   const failedCount = count(failed);
   return (
@@ -129,6 +136,44 @@ export default async function DashboardPage() {
           ) : (
             <div className="px-5 md:px-6">
               <EmptyState className="border-y-0" icon={History} title="No activity yet" description="Publishing attempts are logged here as posts go out." />
+            </div>
+          )}
+        </Panel>
+
+        <Panel title="By platform" className="lg:col-span-2" actions={<Button asChild variant="ghost" size="sm"><Link href="/dashboard/history">History</Link></Button>}>
+          {stats.overall.published + stats.overall.failed + stats.overall.unknown === 0 ? (
+            <div className="px-5 md:px-6">
+              <EmptyState className="border-y-0" icon={History} title="No attempts in the last 30 days" description="Per-platform results appear here once posts have been published." />
+            </div>
+          ) : (
+            <div className="-mb-px">
+              <Table>
+                <caption className="sr-only">Publishing attempts per platform, last 30 days</caption>
+                <TableHeader>
+                  <TableRow className="hover:bg-transparent">
+                    <TableHead>Platform</TableHead>
+                    <TableHead className="text-right">Published</TableHead>
+                    <TableHead className="text-right">Failed</TableHead>
+                    <TableHead>Success rate</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {[...stats.perPlatform, stats.overall].map((p) => (
+                    <TableRow key={p.platform}>
+                      <TableCell className="font-medium">{p.platform === "all" ? "Overall" : <PlatformLabel platform={p.platform} />}</TableCell>
+                      <TableCell className="tabular text-right">{p.published}</TableCell>
+                      <TableCell className="tabular text-right">{p.failed}{p.unknown > 0 && <span className="type-meta"> (+{p.unknown} unknown)</span>}</TableCell>
+                      <TableCell>
+                        <div className="flex items-center gap-3">
+                          <div aria-hidden className="h-1.5 w-24 shrink-0 bg-surface-2"><div className="h-full bg-foreground" style={{ width: `${Math.round((p.rate ?? 0) * 100)}%` }} /></div>
+                          <span className="tabular text-[13px]">{formatRate(p.rate)}</span>
+                        </div>
+                      </TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+              <p className="type-meta px-5 py-3 md:px-6">Last 30 days, counted per publishing attempt (a retry is a new attempt). Success rate = published / (published + failed).</p>
             </div>
           )}
         </Panel>
